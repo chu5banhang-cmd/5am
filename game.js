@@ -12082,19 +12082,6 @@ let updateMobileControlsUI = () => {};
         }
         syncFullscreenBtnLabel();
 
-        const leftRailW = mobileOn && isLandscape
-            ? (isAndroid
-                ? Math.min(136, Math.max(116, Math.round(vh * 0.31)))
-                : Math.min(126, Math.max(110, Math.round(vh * 0.29))))
-            : 0;
-        const rightRailW = mobileOn && isLandscape ? (isAndroid ? 92 : 84) : 0;
-        const railGap = mobileOn && isLandscape ? 5 : 0;
-        if (mobileOn && isLandscape) {
-            document.documentElement.style.setProperty('--left-rail-w', `${leftRailW}px`);
-            document.documentElement.style.setProperty('--right-rail-w', `${rightRailW}px`);
-            document.documentElement.style.setProperty('--rail-gap', `${railGap}px`);
-        }
-
         const bodyStyle = getComputedStyle(document.body);
         const bodyVerticalPadding = (parseFloat(bodyStyle.paddingTop) || 0) + (parseFloat(bodyStyle.paddingBottom) || 0);
         const bodyHorizontalPadding = (parseFloat(bodyStyle.paddingLeft) || 0) + (parseFloat(bodyStyle.paddingRight) || 0);
@@ -12102,20 +12089,29 @@ let updateMobileControlsUI = () => {};
         const padHeight = mobileOn && !isLandscape && showPadNow && mobileControls && !mobileControls.hidden
             ? mobileControls.getBoundingClientRect().height
             : 0;
-        const sideControlsW = (mobileOn && isLandscape && showPadNow)
-            ? (leftRailW + rightRailW + railGap * 2)
-            : 0;
+        // Minimum side gutter (96px each side) only matters on narrow 4:3 / 16:9 screens;
+        // on modern 19.5:9 / 20:9 phones the natural pillarbox gutter is already 114px–155px,
+        // so the game canvas keeps 100% full vertical height without shrinking!
+        const minSideGutter = (mobileOn && isLandscape && showPadNow) ? 96 : 0;
         const edgeSpace = mobileOn ? 2 : 28;
-        const availW = vw - edgeSpace - (mobileOn ? bodyHorizontalPadding + sideControlsW : 0);
-        // Portrait: measure the actual control panel below the canvas.
-        // Landscape: reserve dedicated left/right side rails so no button ever overlaps the canvas.
+        const availW = vw - edgeSpace - (mobileOn ? bodyHorizontalPadding + minSideGutter * 2 : 0);
         const availH = vh - edgeSpace - (mobileOn ? bodyVerticalPadding + appGap + padHeight : 0);
         const scale = Math.max(0.28, Math.min(1, availW / 1000, availH / 650));
+        const gutterW = (mobileOn && isLandscape)
+            ? Math.max(88, Math.floor((vw - 1000 * scale) / 2))
+            : 0;
+        const joySize = (mobileOn && isLandscape)
+            ? Math.min(isAndroid ? 132 : 124, Math.max(92, gutterW - 16))
+            : 0;
         mobileFontBoostPx = (mobileOn || scale < 0.85) ? (scale < 0.55 ? 2.5 : 1.5) : 0;
-        const key = `${scale.toFixed(4)}|${mobileOn}|${isLandscape}|${showPadNow}|${leftRailW}|${rightRailW}`;
+        const key = `${scale.toFixed(4)}|${mobileOn}|${isLandscape}|${showPadNow}|${gutterW}|${joySize}`;
         if (key !== lastLayoutKey) {
             lastLayoutKey = key;
             document.documentElement.style.setProperty('--game-scale', scale.toFixed(4));
+            if (mobileOn && isLandscape) {
+                document.documentElement.style.setProperty('--gutter-w', `${gutterW}px`);
+                document.documentElement.style.setProperty('--joy-size', `${joySize}px`);
+            }
         }
     }
 

@@ -483,28 +483,24 @@ body.is-touch-device #toggleMobilePadBtn {
     box-shadow: 0 0 12px rgba(240, 182, 67, 0.65), 0 3px 0 #2b1d16;
 }
 
-/* Landscape: reserve dedicated left/right side rails while keeping full 100% canvas height. */
+/* Landscape: game canvas takes 100% full vertical height while controls fit inside the left/right side gutters. */
 body.is-mobile.is-landscape {
     padding-top: max(2px, env(safe-area-inset-top, 2px));
     padding-bottom: max(2px, env(safe-area-inset-bottom, 2px));
-    padding-left: max(12px, calc(env(safe-area-inset-left, 8px) * 0.36));
-    padding-right: max(10px, calc(env(safe-area-inset-right, 10px) * 0.78));
+    padding-left: 0;
+    padding-right: 0;
 }
 
 body.is-mobile.is-landscape #appShell {
     position: relative;
     width: 100%;
     height: 100%;
+    padding: 0;
     gap: 0;
 }
 
-body.is-mobile.is-landscape.is-pad-visible #appShell {
-    padding-left: calc(var(--left-rail-w, 114px) + var(--rail-gap, 5px));
-    padding-right: calc(var(--right-rail-w, 84px) + var(--rail-gap, 5px));
-}
-
 body.is-mobile.is-landscape #mobileControls {
-    position: absolute;
+    position: fixed;
     inset: 0;
     width: 100%;
     height: 100%;
@@ -518,14 +514,14 @@ body.is-mobile.is-landscape #mobileControls {
 
 body.is-mobile.is-landscape .mobile-topbar {
     position: absolute;
-    top: 2px;
-    left: 0;
+    top: max(6px, env(safe-area-inset-top, 6px));
+    left: 10px;
     display: flex;
     flex-wrap: nowrap;
     justify-content: flex-start;
     align-items: center;
     gap: 6px;
-    width: var(--left-rail-w, 114px);
+    width: auto;
     z-index: 2;
 }
 
@@ -568,23 +564,24 @@ body.is-mobile.is-landscape #mobileControls.is-modal-open .mobile-topbar {
 body.is-mobile.is-landscape .mobile-pad-row {
     position: absolute;
     inset: 0;
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    gap: 0;
-    padding: 2px 0;
+    display: block;
+    padding: 0;
 }
 
 body.is-mobile.is-landscape .joystick-zone {
-    width: var(--left-rail-w, 114px);
+    position: absolute;
+    left: 10px;
+    bottom: max(6px, env(safe-area-inset-bottom, 6px));
+    width: var(--joy-size, 114px);
+    height: var(--joy-size, 114px);
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: center;
 }
 
 body.is-mobile.is-landscape #touchJoystick {
-    width: var(--left-rail-w, 114px);
-    height: var(--left-rail-w, 114px);
+    width: 100%;
+    height: 100%;
     opacity: 0.94;
 }
 
@@ -595,10 +592,14 @@ body.is-mobile.is-landscape #touchJoystickKnob {
 }
 
 body.is-mobile.is-landscape .action-cluster {
-    flex: 0 0 auto;
-    width: var(--right-rail-w, 84px);
-    max-width: var(--right-rail-w, 84px);
-    max-height: 100%;
+    --right-edge: min(max(8px, calc(env(safe-area-inset-right, 8px) * 0.58)), max(8px, calc(var(--gutter-w, 132px) - 82px)));
+    --right-col-w: clamp(74px, calc(var(--gutter-w, 132px) - var(--right-edge) - 6px), 90px);
+    position: absolute;
+    right: var(--right-edge);
+    bottom: max(6px, env(safe-area-inset-bottom, 6px));
+    top: max(6px, env(safe-area-inset-top, 6px));
+    width: var(--right-col-w);
+    max-width: var(--right-col-w);
     display: flex;
     flex-direction: column;
     align-items: stretch;
