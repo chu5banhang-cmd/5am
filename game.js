@@ -12030,6 +12030,29 @@ let updateMobileControlsUI = () => {};
             !busScene && !showYearSummaryModal && !yearTwo.showTrailer;
     }
 
+    function isStandaloneApp() {
+        return Boolean(
+            window.navigator.standalone ||
+            (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+        );
+    }
+
+    function syncFullscreenBtnLabel() {
+        if (!btnFs) return;
+        const mobileOn = isMobilePadEnabled();
+        const vw = window.visualViewport ? window.visualViewport.width : window.innerWidth;
+        const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+        const isLandscape = mobileOn && vw > vh;
+        const isFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+        btnFs.hidden = isStandaloneApp();
+        btnFs.classList.toggle('active', isFs);
+        btnFs.textContent = isLandscape
+            ? (isFs ? '🗗' : '⛶')
+            : (isFs ? '🗗 Thu nhỏ' : '⛶ Toàn màn hình');
+        btnFs.title = isFs ? 'Thoát toàn màn hình' : 'Toàn màn hình';
+        btnFs.setAttribute('aria-label', btnFs.title);
+    }
+
     function updateResponsiveLayout() {
         const vw = window.visualViewport ? window.visualViewport.width : window.innerWidth;
         const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
@@ -12037,20 +12060,26 @@ let updateMobileControlsUI = () => {};
         const isLandscape = vw > vh;
         const showPadNow = mobileOn && isInGameplayForPad();
 
+        document.body.classList.toggle('is-touch-device', isTouchDevice);
         document.body.classList.toggle('is-mobile', mobileOn);
         document.body.classList.toggle('is-landscape', mobileOn && isLandscape);
         document.body.classList.toggle('is-portrait', mobileOn && !isLandscape);
         document.body.classList.toggle('is-android', mobileOn && isAndroid);
         document.body.classList.toggle('is-ios', mobileOn && isIOS);
 
-        // Landscape fullscreen: move utility buttons into the bottom action dock.
+        // Landscape: move contextual gameplay chips (V/F/K) into the right-edge dock,
+        // while keeping the fullscreen toggle in the top-left corner so it never mixes into gameplay buttons.
         const moveUtilityButtonsToDock = mobileOn && isLandscape;
         const landscapeTarget = moveUtilityButtonsToDock ? actionSecondaryRow : mobileTopbar;
-        [btnV, btnF, btnK, btnFs].forEach((button) => {
+        [btnV, btnF, btnK].forEach((button) => {
             if (!button || !landscapeTarget || button.parentElement === landscapeTarget) return;
             if (moveUtilityButtonsToDock) landscapeTarget.appendChild(button);
             else landscapeTarget.insertBefore(button, btnFs?.parentElement === landscapeTarget ? btnFs : null);
         });
+        if (btnFs && mobileTopbar && btnFs.parentElement !== mobileTopbar) {
+            mobileTopbar.appendChild(btnFs);
+        }
+        syncFullscreenBtnLabel();
 
         const bodyStyle = getComputedStyle(document.body);
         const bodyVerticalPadding = (parseFloat(bodyStyle.paddingTop) || 0) + (parseFloat(bodyStyle.paddingBottom) || 0);
@@ -12090,6 +12119,8 @@ let updateMobileControlsUI = () => {};
 
     window.addEventListener('resize', updateResponsiveLayout);
     window.addEventListener('orientationchange', () => setTimeout(updateResponsiveLayout, 80));
+    document.addEventListener('fullscreenchange', updateResponsiveLayout);
+    document.addEventListener('webkitfullscreenchange', updateResponsiveLayout);
     if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', updateResponsiveLayout);
     }
@@ -12212,14 +12243,20 @@ let updateMobileControlsUI = () => {};
         }
         if (!visible) return;
 
-        const onStreet = currentGameState === GAME_STATES.PLAYING_STREET && !indoorShop;
-        const showF = hasDeliveryVehicle() && !indoorShop;
-        const showK = Boolean(indoorShop?.rental);
+        const modalOpen = isAnyModalOpen() || showSettingsModal;
+        const onStreet = currentGameState === GAME_STATES.PLAYING_STREET && !indoorShop && !modalOpen;
+        const showF = !modalOpen && hasDeliveryVehicle() && !indoorShop;
+        const showK = !modalOpen && Boolean(indoorShop?.rental);
         const showH = onStreet && (ridingBicycle || Boolean(activeVehicle));
         const showC = onStreet && !coffeeCart.isPushed;
+        const hasAnySecondary = onStreet || showF || showK || showH || showC;
+
+        const canCloseModal = modalOpen && !(showSleepSummaryModal && sleepForcedByMidnight);
+        const showQ = Boolean(indoorShop) || canCloseModal;
 
         let eLabel = '✋ Tương tác';
         let eHighlight = false;
+        let showE = true;
         if (showSleepSummaryModal) {
             eLabel = '🌅 Qua ngày';
             eHighlight = true;
@@ -12229,6 +12266,11 @@ let updateMobileControlsUI = () => {};
         } else if (selectedRentalModal && !businessDraft) {
             eLabel = '📋 Chọn ngành';
             eHighlight = true;
+        } else if (showBankModal) {
+            eLabel = '💰 Vay vốn';
+            eHighlight = true;
+        } else if (modalOpen) {
+            showE = false;
         } else if (nearbyInteractable) {
             eHighlight = true;
             const mapLabels = {
@@ -12254,23 +12296,33 @@ let updateMobileControlsUI = () => {};
                 WEDDING: '💍 Cử hành'
             };
             eLabel = mapLabels[nearbyInteractable.type] || '✋ Tương tác';
-        } else if (indoorShop && !isAnyModalOpen()) {
+        } else if (nearbyRental && currentGameState === GAME_STATES.PLAYING_STREET) {
+            eLabel = '🏠 Xem thuê';
+            eHighlight = true;
+        } else if (indoorShop) {
             eLabel = '✋ Quầy / Nói';
         }
 
-        const qLabel = (indoorShop && !isAnyModalOpen()) ? '🚪 Ra quán' : '✖ Đóng';
+        const qLabel = (indoorShop && !modalOpen) ? '🚪 Ra quán' : '✖ Đóng';
         const gLabel = coffeeCart.isPushed ? '🅿️ Đậu xe' : '🛒 Đẩy xe';
         const cLabel = coffeeCart.isOpen ? '🔒 Đóng xe' : '☕ Mở xe';
 
-        const sig = `${onStreet}|${showF}|${showK}|${showH}|${showC}|${eLabel}|${eHighlight}|${qLabel}|${gLabel}|${cLabel}|${coffeeCart.isPushed}`;
+        const sig = `${modalOpen}|${onStreet}|${showF}|${showK}|${showH}|${showC}|${hasAnySecondary}|${showQ}|${showE}|${eLabel}|${eHighlight}|${qLabel}|${gLabel}|${cLabel}|${coffeeCart.isPushed}`;
         if (sig === lastUiSig) return;
         lastUiSig = sig;
 
+        mobileControls.classList.toggle('is-modal-open', modalOpen);
+        if (actionSecondaryRow) actionSecondaryRow.hidden = !hasAnySecondary;
+
         if (btnE) {
+            btnE.hidden = !showE;
             btnE.textContent = eLabel;
             btnE.classList.toggle('has-action', eHighlight);
         }
-        if (btnQ) btnQ.textContent = qLabel;
+        if (btnQ) {
+            btnQ.hidden = !showQ;
+            btnQ.textContent = qLabel;
+        }
         if (btnG) {
             btnG.hidden = !onStreet;
             btnG.textContent = gLabel;
