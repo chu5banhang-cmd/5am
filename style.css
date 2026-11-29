@@ -288,7 +288,7 @@ canvas {
 }
 
 body.is-mobile {
-    padding: env(safe-area-inset-top, 4px) env(safe-area-inset-right, 4px) env(safe-area-inset-bottom, 4px) env(safe-area-inset-left, 4px);
+    padding: max(4px, env(safe-area-inset-top, 4px)) max(8px, env(safe-area-inset-right, 8px)) max(6px, env(safe-area-inset-bottom, 6px)) max(8px, env(safe-area-inset-left, 8px));
     overflow: hidden;
     height: 100dvh;
 }
@@ -483,18 +483,25 @@ body.is-touch-device #toggleMobilePadBtn {
     box-shadow: 0 0 12px rgba(240, 182, 67, 0.65), 0 3px 0 #2b1d16;
 }
 
-/* Landscape: keep the playfield clear and anchor touch controls tightly to the left/right edges. */
+/* Landscape: reserve dedicated left/right side rails so ZERO touch buttons ever overlap the game screen. */
 body.is-mobile.is-landscape #appShell {
+    position: relative;
     width: 100%;
     height: 100%;
     gap: 0;
 }
 
+body.is-mobile.is-landscape.is-pad-visible #appShell {
+    padding-left: calc(var(--left-rail-w, 114px) + var(--rail-gap, 8px));
+    padding-right: calc(var(--right-rail-w, 104px) + var(--rail-gap, 8px));
+}
+
 body.is-mobile.is-landscape #mobileControls {
-    position: fixed;
+    position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
+    max-width: none;
     padding: 0;
     background: transparent;
     border: none;
@@ -504,14 +511,14 @@ body.is-mobile.is-landscape #mobileControls {
 
 body.is-mobile.is-landscape .mobile-topbar {
     position: absolute;
-    top: max(8px, env(safe-area-inset-top, 8px));
-    left: max(10px, env(safe-area-inset-left, 10px));
+    top: 2px;
+    left: 0;
     display: flex;
     flex-wrap: nowrap;
     justify-content: flex-start;
     align-items: center;
     gap: 6px;
-    width: auto;
+    width: var(--left-rail-w, 114px);
     z-index: 2;
 }
 
@@ -522,19 +529,18 @@ body.is-mobile.is-landscape #btnTouchB {
 }
 
 body.is-mobile.is-landscape #btnTouchFullscreen {
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
-    min-height: 36px;
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
     padding: 0;
     border-radius: 10px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 16px;
+    font-size: 17px;
     line-height: 1;
-    background: rgba(236, 211, 171, 0.9);
-    opacity: 0.88;
+    background: rgba(236, 211, 171, 0.92);
 }
 
 body.is-mobile.is-landscape .mobile-topbar button,
@@ -548,81 +554,77 @@ body.is-mobile #mobileControls.is-modal-open #touchJoystick {
     pointer-events: none;
 }
 
-body.is-mobile.is-landscape #mobileControls.is-modal-open .mobile-topbar,
-body.is-mobile.is-landscape #mobileControls.is-modal-open #touchJoystick {
-    opacity: 0;
-    pointer-events: none;
+body.is-mobile.is-landscape #mobileControls.is-modal-open .mobile-topbar {
+    opacity: 0.45;
 }
 
 body.is-mobile.is-landscape .mobile-pad-row {
     position: absolute;
-    left: max(10px, env(safe-area-inset-left, 10px));
-    right: max(10px, env(safe-area-inset-right, 10px));
-    bottom: max(8px, env(safe-area-inset-bottom, 8px));
+    inset: 0;
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
-    gap: 8px;
-    padding: 0;
+    gap: 0;
+    padding: 2px 0;
+}
+
+body.is-mobile.is-landscape .joystick-zone {
+    width: var(--left-rail-w, 114px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
 }
 
 body.is-mobile.is-landscape #touchJoystick {
-    width: clamp(86px, 22vh, 106px);
-    height: clamp(86px, 22vh, 106px);
-    opacity: 0.9;
+    width: var(--left-rail-w, 114px);
+    height: var(--left-rail-w, 114px);
+    opacity: 0.94;
 }
 
 body.is-mobile.is-landscape #touchJoystickKnob {
-    width: 40px;
-    height: 40px;
-    margin: -20px 0 0 -20px;
+    width: 48px;
+    height: 48px;
+    margin: -24px 0 0 -24px;
 }
 
 body.is-mobile.is-landscape .action-cluster {
     flex: 0 0 auto;
-    width: auto;
-    max-width: 208px;
-    align-items: flex-end;
-    justify-content: flex-end;
-    gap: 6px;
-    opacity: 0.94;
-}
-
-/* Pack secondary buttons right-to-left & bottom-up so core buttons never jump when contextual buttons appear/hide. */
-body.is-mobile.is-landscape .action-secondary-row {
+    width: var(--right-rail-w, 104px);
+    max-width: var(--right-rail-w, 104px);
+    max-height: 100%;
     display: flex;
-    flex-direction: row-reverse;
-    flex-wrap: wrap-reverse;
-    justify-content: flex-start;
-    align-items: center;
-    gap: 6px;
-    width: auto;
-    max-width: 204px;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-end;
+    gap: clamp(4px, 1.3vh, 7px);
+    opacity: 0.96;
 }
 
+/* Single vertical stack in the right side rail: zero horizontal spillover onto the game canvas. */
+body.is-mobile.is-landscape .action-secondary-row,
 body.is-mobile.is-landscape .action-primary-row {
     display: flex;
-    flex-direction: row;
+    flex-direction: column;
     flex-wrap: nowrap;
     justify-content: flex-end;
-    align-items: center;
-    gap: 6px;
-    width: auto;
+    align-items: stretch;
+    gap: clamp(4px, 1.3vh, 7px);
+    width: 100%;
 }
 
-body.is-mobile.is-landscape #btnTouchG { order: 1; }
-body.is-mobile.is-landscape #btnTouchV { order: 2; }
-body.is-mobile.is-landscape #btnTouchC { order: 3; }
-body.is-mobile.is-landscape #btnTouchF { order: 4; }
-body.is-mobile.is-landscape #btnTouchH { order: 5; }
-body.is-mobile.is-landscape #btnTouchK { order: 6; }
+body.is-mobile.is-landscape #btnTouchH { order: 1; }
+body.is-mobile.is-landscape #btnTouchF { order: 2; }
+body.is-mobile.is-landscape #btnTouchK { order: 3; }
+body.is-mobile.is-landscape #btnTouchC { order: 4; }
+body.is-mobile.is-landscape #btnTouchV { order: 5; }
+body.is-mobile.is-landscape #btnTouchG { order: 6; }
 
 body.is-mobile.is-landscape .action-secondary-row > button {
-    width: 98px;
-    min-width: 98px;
-    max-width: 98px;
-    height: 36px;
-    min-height: 36px;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    height: clamp(32px, 9.2vh, 38px);
+    min-height: clamp(32px, 9.2vh, 38px);
     padding: 0 6px;
     border: 2px solid #2b1d16;
     border-radius: 10px;
@@ -639,29 +641,35 @@ body.is-mobile.is-landscape .action-secondary-row > button {
 }
 
 body.is-mobile.is-landscape .touch-btn-main {
-    width: auto;
-    min-width: 116px;
-    height: 42px;
-    min-height: 42px;
-    padding: 0 13px;
+    width: 100%;
+    min-width: 0;
+    height: clamp(40px, 11.2vh, 48px);
+    min-height: clamp(40px, 11.2vh, 48px);
+    padding: 2px 6px;
+    border-radius: 11px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 13px;
-    white-space: nowrap;
+    font-size: 12px;
+    line-height: 1.12;
+    white-space: normal;
+    text-align: center;
 }
 
 body.is-mobile.is-landscape .touch-btn-close {
-    width: auto;
-    min-width: 82px;
-    height: 42px;
-    min-height: 42px;
-    padding: 0 10px;
+    width: 100%;
+    min-width: 0;
+    height: clamp(34px, 9.6vh, 42px);
+    min-height: clamp(34px, 9.6vh, 42px);
+    padding: 0 6px;
+    border-radius: 10px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 12.5px;
+    font-size: 12px;
+    line-height: 1.1;
     white-space: nowrap;
+    text-align: center;
 }
 
 /* Android: slightly larger touch targets; iOS keeps its existing proven sizing. */
@@ -702,57 +710,33 @@ body.is-mobile.is-portrait.is-android .touch-btn-main {
 }
 
 body.is-mobile.is-landscape.is-android #btnTouchFullscreen {
-    width: 40px;
-    height: 40px;
-    min-width: 40px;
-    min-height: 40px;
+    width: 42px;
+    height: 42px;
+    min-width: 42px;
+    min-height: 42px;
     font-size: 18px;
 }
 
-body.is-mobile.is-landscape.is-android #touchJoystick {
-    width: clamp(92px, 24vh, 116px);
-    height: clamp(92px, 24vh, 116px);
-    opacity: 0.94;
-}
-
 body.is-mobile.is-landscape.is-android #touchJoystickKnob {
-    width: 46px;
-    height: 46px;
-    margin: -23px 0 0 -23px;
-}
-
-body.is-mobile.is-landscape.is-android .action-cluster {
-    max-width: 224px;
-    gap: 6px;
-    opacity: 0.95;
-}
-
-body.is-mobile.is-landscape.is-android .action-secondary-row {
-    max-width: 220px;
-    gap: 6px;
+    width: 54px;
+    height: 54px;
+    margin: -27px 0 0 -27px;
 }
 
 body.is-mobile.is-landscape.is-android .action-secondary-row > button {
-    width: 106px;
-    min-width: 106px;
-    max-width: 106px;
-    height: 40px;
-    min-height: 40px;
+    height: clamp(34px, 9.6vh, 42px);
+    min-height: clamp(34px, 9.6vh, 42px);
     font-size: 12.5px;
 }
 
 body.is-mobile.is-landscape.is-android .touch-btn-main {
-    min-width: 124px;
-    height: 46px;
-    min-height: 46px;
-    padding: 0 14px;
-    font-size: 13.5px;
+    height: clamp(42px, 11.6vh, 50px);
+    min-height: clamp(42px, 11.6vh, 50px);
+    font-size: 12.5px;
 }
 
 body.is-mobile.is-landscape.is-android .touch-btn-close {
-    min-width: 88px;
-    height: 46px;
-    min-height: 46px;
-    padding: 0 11px;
-    font-size: 13px;
+    height: clamp(36px, 10vh, 44px);
+    min-height: clamp(36px, 10vh, 44px);
+    font-size: 12.5px;
 }

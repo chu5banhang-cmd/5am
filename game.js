@@ -12066,9 +12066,10 @@ let updateMobileControlsUI = () => {};
         document.body.classList.toggle('is-portrait', mobileOn && !isLandscape);
         document.body.classList.toggle('is-android', mobileOn && isAndroid);
         document.body.classList.toggle('is-ios', mobileOn && isIOS);
+        document.body.classList.toggle('is-pad-visible', showPadNow);
 
-        // Landscape: move contextual gameplay chips (V/F/K) into the right-edge dock,
-        // while keeping the fullscreen toggle in the top-left corner so it never mixes into gameplay buttons.
+        // Landscape: move contextual gameplay chips (V/F/K) into the right-edge vertical rail,
+        // while keeping the fullscreen toggle in the top-left corner so nothing ever spills onto the game canvas.
         const moveUtilityButtonsToDock = mobileOn && isLandscape;
         const landscapeTarget = moveUtilityButtonsToDock ? actionSecondaryRow : mobileTopbar;
         [btnV, btnF, btnK].forEach((button) => {
@@ -12081,6 +12082,19 @@ let updateMobileControlsUI = () => {};
         }
         syncFullscreenBtnLabel();
 
+        const leftRailW = mobileOn && isLandscape
+            ? (isAndroid
+                ? Math.min(136, Math.max(116, Math.round(vh * 0.31)))
+                : Math.min(126, Math.max(110, Math.round(vh * 0.29))))
+            : 0;
+        const rightRailW = mobileOn && isLandscape ? (isAndroid ? 112 : 104) : 0;
+        const railGap = mobileOn && isLandscape ? 8 : 0;
+        if (mobileOn && isLandscape) {
+            document.documentElement.style.setProperty('--left-rail-w', `${leftRailW}px`);
+            document.documentElement.style.setProperty('--right-rail-w', `${rightRailW}px`);
+            document.documentElement.style.setProperty('--rail-gap', `${railGap}px`);
+        }
+
         const bodyStyle = getComputedStyle(document.body);
         const bodyVerticalPadding = (parseFloat(bodyStyle.paddingTop) || 0) + (parseFloat(bodyStyle.paddingBottom) || 0);
         const bodyHorizontalPadding = (parseFloat(bodyStyle.paddingLeft) || 0) + (parseFloat(bodyStyle.paddingRight) || 0);
@@ -12088,14 +12102,17 @@ let updateMobileControlsUI = () => {};
         const padHeight = mobileOn && !isLandscape && showPadNow && mobileControls && !mobileControls.hidden
             ? mobileControls.getBoundingClientRect().height
             : 0;
-        const edgeSpace = mobileOn ? 2 : 28;
-        const availW = vw - edgeSpace - (mobileOn ? bodyHorizontalPadding : 0);
-        // Portrait: measure the actual control panel instead of reserving a fixed 204px.
-        // Landscape controls overlay the playfield, so they do not reduce its height.
+        const sideControlsW = (mobileOn && isLandscape && showPadNow)
+            ? (leftRailW + rightRailW + railGap * 2)
+            : 0;
+        const edgeSpace = mobileOn ? 4 : 28;
+        const availW = vw - edgeSpace - (mobileOn ? bodyHorizontalPadding + sideControlsW : 0);
+        // Portrait: measure the actual control panel below the canvas.
+        // Landscape: reserve dedicated left/right side rails so no button ever overlaps the canvas.
         const availH = vh - edgeSpace - (mobileOn ? bodyVerticalPadding + appGap + padHeight : 0);
         const scale = Math.max(0.28, Math.min(1, availW / 1000, availH / 650));
         mobileFontBoostPx = (mobileOn || scale < 0.85) ? (scale < 0.55 ? 2.5 : 1.5) : 0;
-        const key = `${scale.toFixed(4)}|${mobileOn}|${isLandscape}|${showPadNow}`;
+        const key = `${scale.toFixed(4)}|${mobileOn}|${isLandscape}|${showPadNow}|${leftRailW}|${rightRailW}`;
         if (key !== lastLayoutKey) {
             lastLayoutKey = key;
             document.documentElement.style.setProperty('--game-scale', scale.toFixed(4));
