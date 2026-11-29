@@ -12087,8 +12087,8 @@ let updateMobileControlsUI = () => {};
                 ? Math.min(136, Math.max(116, Math.round(vh * 0.31)))
                 : Math.min(126, Math.max(110, Math.round(vh * 0.29))))
             : 0;
-        const rightRailW = mobileOn && isLandscape ? (isAndroid ? 112 : 104) : 0;
-        const railGap = mobileOn && isLandscape ? 8 : 0;
+        const rightRailW = mobileOn && isLandscape ? (isAndroid ? 92 : 84) : 0;
+        const railGap = mobileOn && isLandscape ? 5 : 0;
         if (mobileOn && isLandscape) {
             document.documentElement.style.setProperty('--left-rail-w', `${leftRailW}px`);
             document.documentElement.style.setProperty('--right-rail-w', `${rightRailW}px`);
@@ -12105,7 +12105,7 @@ let updateMobileControlsUI = () => {};
         const sideControlsW = (mobileOn && isLandscape && showPadNow)
             ? (leftRailW + rightRailW + railGap * 2)
             : 0;
-        const edgeSpace = mobileOn ? 4 : 28;
+        const edgeSpace = mobileOn ? 2 : 28;
         const availW = vw - edgeSpace - (mobileOn ? bodyHorizontalPadding + sideControlsW : 0);
         // Portrait: measure the actual control panel below the canvas.
         // Landscape: reserve dedicated left/right side rails so no button ever overlaps the canvas.
