@@ -155,8 +155,11 @@ function finishIntro() {
     introVideo.pause();
     currentGameState = GAME_STATES.PLAYING_HOME;
     ensureChapterProgress(true);
-    player.x = 500;
-    player.y = 325;
+    if (window.GameInteriors) GameInteriors.enterHome('bed');
+    else {
+        player.x = 500;
+        player.y = 325;
+    }
 }
 let tickCount = 0;
 let lastFrameTime = performance.now();
@@ -217,6 +220,48 @@ const FRIDGE_UPGRADES = [
     { level: 2, name: 'Tủ Mát Công Nghiệp 5AM', bonusDays: 2, price: 6500000, desc: 'Tất cả nguyên liệu giữ tươi thêm +2 ngày.' }
 ];
 let fridgeLevel = 0;
+
+const HOUSE_UPGRADES = [
+    {
+        level: 0,
+        name: 'Phòng Trọ Khởi Nghiệp Hẻm 54',
+        area: '20m² (1 gian nhỏ)',
+        price: 0,
+        maxEnergyBonus: 0,
+        canMarry: false,
+        desc: 'Căn phòng trọ nhỏ gọn lúc mới khởi nghiệp với giường đơn, bàn PC, tủ nhỏ & góc phin mini.'
+    },
+    {
+        level: 1,
+        name: 'Nhà Phố Hẻm 54 (3 Gian Rộng)',
+        area: '65m² (Phòng ngủ · Khách · Bếp)',
+        price: 12000000,
+        maxEnergyBonus: 15,
+        canMarry: true,
+        desc: 'Mở rộng thành nhà 3 gian có giường đôi, phòng khách gạch bông, gian bếp riêng · MỞ KHÓA CƯỚI VỢ/CHỒNG & +15⚡ Thể lực tối đa!'
+    },
+    {
+        level: 2,
+        name: 'Tổ Ấm Hạnh Phúc Sài Gòn',
+        area: '95m² (+ Ban Công Hoa Giấy)',
+        price: 28000000,
+        maxEnergyBonus: 30,
+        canMarry: true,
+        desc: 'Thêm Ban Công Hoa Giấy thư giãn, Tủ Cúp Khởi Nghiệp, Giường Lụa Đỏ Tân Hôn · +30⚡ Thể lực tối đa (130⚡)!'
+    }
+];
+let houseLevel = 0;
+
+function syncHouseMaxEnergy(grantDelta = false) {
+    const nextMax = 100 + (HOUSE_UPGRADES[houseLevel]?.maxEnergyBonus || 0);
+    const delta = nextMax - playerStats.maxEnergy;
+    playerStats.maxEnergy = nextMax;
+    if (grantDelta && delta > 0) {
+        playerStats.energy = Math.min(playerStats.maxEnergy, playerStats.energy + delta);
+    } else if (playerStats.energy > playerStats.maxEnergy) {
+        playerStats.energy = playerStats.maxEnergy;
+    }
+}
 
 function getIngredientShelfLife(ingId) {
     return (INGREDIENT_SHELF_LIFE[ingId] || 1) + (FRIDGE_UPGRADES[fridgeLevel]?.bonusDays || 0);
@@ -307,10 +352,10 @@ function getDailyEventSpawnMult(zoneId = currentZone) {
 }
 
 const BARISTA_RANKS = [
-    { level: 1, minCups: 0, name: 'Tập Sự Hẻm', priceMult: 1.0, energySave: 0 },
-    { level: 2, minCups: 25, name: 'Pha Chế Quen Tay', priceMult: 1.05, energySave: 0 },
-    { level: 3, minCups: 75, name: 'Chủ Quán Sành Điệu', priceMult: 1.10, energySave: 1 },
-    { level: 4, minCups: 160, name: 'Bậc Thầy Cà Phê Sài Gòn', priceMult: 1.15, energySave: 1 }
+    { level: 1, minCups: 0, name: 'Tập Sự Hẻm', priceMult: 1.0, energySave: 0, repReward: 0 },
+    { level: 2, minCups: 25, name: 'Pha Chế Quen Tay', priceMult: 1.05, energySave: 0, repReward: 1 },
+    { level: 3, minCups: 75, name: 'Chủ Quán Sành Điệu', priceMult: 1.10, energySave: 1, repReward: 2 },
+    { level: 4, minCups: 160, name: 'Bậc Thầy Cà Phê Sài Gòn', priceMult: 1.15, energySave: 1, repReward: 3 }
 ];
 const SIGNATURE_RECIPES = [
     {
@@ -362,21 +407,21 @@ const recipeQuestStats = {
 const RECIPE_UNLOCK_QUESTS = {
     tra_cam_sa: {
         mentor: 'Cô Ba Tạp Hóa',
-        rewardRep: 1,
+        rewardRepPoints: 5,
         check: () => recipeQuestStats.fruitBought >= 1 && recipeQuestStats.cupsOutsideHome >= 3,
         shortProgress: () => `Mua 🍊 Cô Ba (${Math.min(1, recipeQuestStats.fruitBought)}/1) · Bán ngoài hẻm (${Math.min(3, recipeQuestStats.cupsOutsideHome)}/3)`,
         hint: () => `📜 Nhiệm vụ Cô Ba mở 🍹 Trà Cam Sả: Mua 1 rổ Trái Cây tại Tiệm Cô Ba (${Math.min(1, recipeQuestStats.fruitBought)}/1) và đẩy xe [G] sang khu khác (vd: Công Viên) bán 3 ly (${Math.min(3, recipeQuestStats.cupsOutsideHome)}/3)!`
     },
     cam_ep: {
         mentor: 'Bé Út',
-        rewardRep: 1,
+        rewardRepPoints: 5,
         check: () => unlockedRecipes.has('tra_cam_sa') && recipeQuestStats.npcDrinksGifted >= 2 && recipeQuestStats.traCamSaSold >= 4,
         shortProgress: () => `Mời nước cư dân (${Math.min(2, recipeQuestStats.npcDrinksGifted)}/2) · Pha Trà Cam Sả (${Math.min(4, recipeQuestStats.traCamSaSold)}/4)`,
         hint: () => `📜 Nhiệm vụ Bé Út mở 🍊 Nước Cam Ép: Mời nước 2 cư dân khi trò chuyện (${Math.min(2, recipeQuestStats.npcDrinksGifted)}/2) và phục vụ 4 ly 🍹 Trà Cam Sả (${Math.min(4, recipeQuestStats.traCamSaSold)}/4)!`
     },
     cold_brew_dac_biet: {
         mentor: 'Chú Tư',
-        rewardRep: 2,
+        rewardRepPoints: 10,
         check: () => totalCupsSold >= 18 && (cityReputation >= 10 || Object.keys(rentedProperties).length >= 1) && recipeQuestStats.questsOrShipsDone >= 1,
         shortProgress: () => `Bán (${Math.min(18, totalCupsSold)}/18) · DT/Quán (${(cityReputation >= 10 || Object.keys(rentedProperties).length >= 1) ? '✓' : `${cityReputation}/10`}) · NV/Ship (${Math.min(1, recipeQuestStats.questsOrShipsDone)}/1)`,
         hint: () => `📜 Nhiệm vụ Chú Tư mở ✨ Cold Brew Cam Sữa: Bán tổng 18 ly (${Math.min(18, totalCupsSold)}/18), đạt 10 Danh tiếng hoặc thuê 1 quán, và hoàn thành 1 Bảng Tin Hẻm hoặc 1 đơn Ship [F] (${Math.min(1, recipeQuestStats.questsOrShipsDone)}/1)!`
@@ -457,10 +502,12 @@ function checkRecipeUnlockQuests() {
 
                 const rec = GAME_CONFIG.RECIPES.find((r) => r.id === recipeId);
                 const rName = rec ? `${rec.icon} ${rec.name}` : recipeId;
-                addCityReputation(quest.rewardRep || 1);
+                const repPts = quest.rewardRepPoints || 5;
+                const repRes = addCityReputationPoints(repPts);
+                const repLabel = formatRepPointsDelta(repPts, repRes.levelDelta);
                 GameAudio?.playUnlock();
                 addScreenPopup(500, 166, `🔓 MỞ KHÓA MÓN MỚI: ${rName}!`, "#f0b643");
-                showToast(`🎉 Xong thử thách ${quest.mentor}! Đã mở khóa món mới [${rName}] (+${quest.rewardRep || 1} Danh tiếng)!`, 320);
+                showToast(`🎉 Xong thử thách ${quest.mentor}! Đã mở khóa món mới [${rName}] (${repLabel})!`, 320);
             }
         }
     } finally {
@@ -473,6 +520,7 @@ function checkRecipeUnlockQuests() {
 // ============================================================================
 const alleyBoard = { x: 1030, y: 406, w: 38, h: 42 };
 let vipSpawnedToday = false;
+let lastVipSpawnDay = -10;
 let vipRushTimer = 0;
 
 function rollDailyQuest() {
@@ -489,7 +537,7 @@ function rollDailyQuest() {
             progress: 0,
             completed: false,
             rewardMoney: 220000,
-            rewardRep: 2,
+            rewardRepPoints: 3,
             title: `Bán ${target} ly nước tại ${zName}`
         };
     }
@@ -504,7 +552,7 @@ function rollDailyQuest() {
             progress: 0,
             completed: false,
             rewardMoney: 180000,
-            rewardRep: 1,
+            rewardRepPoints: 2,
             title: `Phục vụ ${target} ly ${recipe.name}`
         };
     }
@@ -515,7 +563,7 @@ function rollDailyQuest() {
             progress: 0,
             completed: false,
             rewardMoney: 150000,
-            rewardRep: 1,
+            rewardRepPoints: 2,
             title: 'Mời nước hoặc tặng quà 1 cư dân'
         };
     }
@@ -525,11 +573,17 @@ function rollDailyQuest() {
         progress: 0,
         completed: false,
         rewardMoney: 140000,
-        rewardRep: 1,
+        rewardRepPoints: 2,
         title: 'Trò chuyện làm quen với 3 người dân'
     };
 }
 let dailyQuest = rollDailyQuest();
+
+function getDailyQuestRepPoints(q = dailyQuest) {
+    if (!q) return 2;
+    if (typeof q.rewardRepPoints === 'number') return q.rewardRepPoints;
+    return q.kind === 'sell_zone' ? 3 : 2;
+}
 
 function recordDailyQuestProgress(kind, meta = {}) {
     if (!dailyQuest || dailyQuest.completed || dailyQuest.kind !== kind) return;
@@ -541,11 +595,13 @@ function recordDailyQuestProgress(kind, meta = {}) {
         recipeQuestStats.questsOrShipsDone += 1;
         playerStats.money += dailyQuest.rewardMoney;
         dailyReport.revenue += dailyQuest.rewardMoney;
-        addCityReputation(dailyQuest.rewardRep);
+        const repPts = getDailyQuestRepPoints(dailyQuest);
+        const repRes = addCityReputationPoints(repPts);
+        const repLabel = formatRepPointsDelta(repPts, repRes.levelDelta);
         GameAudio?.playUnlock();
         addScreenPopup(110, 56, `+${dailyQuest.rewardMoney.toLocaleString('vi-VN')}đ`, "#2ecc71");
-        addScreenPopup(500, 128, `📋 Hoàn thành Nhiệm vụ ngày! +${dailyQuest.rewardRep} Danh tiếng`, "#f0b643");
-        showToast(`📋 Xong Bảng Tin Hẻm: "${dailyQuest.title}" · Thưởng +${moneyLabel(dailyQuest.rewardMoney)} & +${dailyQuest.rewardRep} Danh tiếng!`, 280);
+        addScreenPopup(500, 128, `📋 Xong Nhiệm vụ ngày! ${repLabel}`, "#f0b643");
+        showToast(`📋 Xong Bảng Tin Hẻm: "${dailyQuest.title}" · Thưởng +${moneyLabel(dailyQuest.rewardMoney)} & ${repLabel}!`, 280);
         checkRecipeUnlockQuests();
     }
 }
@@ -598,11 +654,11 @@ function completeTutorialStep(stepIdx) {
     tutorialStep = stepIdx + 1;
     if (tutorialStep >= TUTORIAL_STEPS.length) {
         playerStats.money += 500000;
-        addCityReputation(2);
+        addCityReputation(1);
         GameAudio?.playUnlock();
         addScreenPopup(110, 56, "+500.000đ", "#2ecc71");
-        addScreenPopup(500, 140, "🎓 HOÀN THÀNH TÂN THỦ! +500k & +2 Danh tiếng", "#f0b643");
-        showToast("🎓 Chúc mừng hoàn thành Hướng Dẫn Tân Thủ! Thưởng Quỹ Khởi Nghiệp +500.000đ & +2 Danh tiếng!", 320);
+        addScreenPopup(500, 140, "🎓 HOÀN THÀNH TÂN THỦ! +500k & +1 Danh tiếng", "#f0b643");
+        showToast("🎓 Chúc mừng hoàn thành Hướng Dẫn Tân Thủ! Thưởng Quỹ Khởi Nghiệp +500.000đ & +1 Danh tiếng!", 320);
         return true;
     } else {
         GameAudio?.playClick();
@@ -681,31 +737,35 @@ function getActiveGuideTarget() {
         let title = step.title;
         let hint = step.hint;
         let target = null;
+        const homeExitPt = window.GameInteriors ? GameInteriors.getHomeGuidePoint('EXIT') : { x: 500, y: 452 };
+        const homeBedPt = window.GameInteriors ? GameInteriors.getHomeGuidePoint('BED') : { x: 252, y: 165 };
         if (tutorialStep === 0) {
             if (currentGameState === GAME_STATES.PLAYING_HOME) {
-                target = { mode: 'HOME', x: 500, y: 452, label: 'Cửa ra phố' };
+                target = { mode: 'HOME', x: homeExitPt.x, y: homeExitPt.y, label: 'Cửa ra phố' };
             }
         } else if (tutorialStep === 1) {
             if (playerStats.hour >= GAME_CONFIG.TIME.MARKET_CLOSE_HOUR) {
                 title = 'Chợ Cô Ba đã đóng (18:30) · Về ngủ mai mua tiếp';
                 hint = 'Tiệm Cô Ba mở từ 05:00–18:30. Mở [M] về Nhà ngủ tới sáng mai để mua giá sỉ giảm 20%!';
                 if (currentGameState === GAME_STATES.PLAYING_HOME) {
-                    target = { mode: 'HOME', x: 252, y: 165, label: 'Giường ngủ' };
+                    target = { mode: 'HOME', x: homeBedPt.x, y: homeBedPt.y, label: 'Giường ngủ' };
                 } else if (!indoorShop && currentZone === 'HOME_STREET') {
                     target = { mode: 'WORLD', x: 945, y: 425, label: 'Về nhà ngủ' };
                 }
             } else if (currentGameState === GAME_STATES.PLAYING_HOME) {
-                target = { mode: 'HOME', x: 500, y: 452, label: 'Ra phố' };
+                target = { mode: 'HOME', x: homeExitPt.x, y: homeExitPt.y, label: 'Ra phố' };
             } else if (indoorShop?.market) {
-                target = { mode: 'SHOP', x: 500, y: 235, label: 'Quầy Cô Ba' };
+                const marketPt = window.GameInteriors?.getShopGuidePoint(indoorShop, 'COUNTER') || { x: 500, y: 235 };
+                target = { mode: 'SHOP', x: marketPt.x, y: marketPt.y, label: 'Quầy Cô Ba' };
             } else if (!indoorShop && currentZone === 'HOME_STREET') {
                 target = { mode: 'WORLD', x: 930, y: 1005, label: 'Tiệm Cô Ba' };
             }
         } else if (tutorialStep === 2) {
             if (currentGameState === GAME_STATES.PLAYING_HOME) {
-                target = { mode: 'HOME', x: 500, y: 452, label: 'Ra phố' };
+                target = { mode: 'HOME', x: homeExitPt.x, y: homeExitPt.y, label: 'Ra phố' };
             } else if (indoorShop) {
-                target = { mode: 'SHOP', x: 500, y: 515, label: 'Ra ngoài' };
+                const shopExitPt = window.GameInteriors?.getShopGuidePoint(indoorShop, 'EXIT') || { x: 500, y: 515 };
+                target = { mode: 'SHOP', x: shopExitPt.x, y: shopExitPt.y, label: 'Ra ngoài' };
             } else if (coffeeCart.isPushed) {
                 title = 'Nhấn [G] đậu Xe Cà Phê rồi pha ly đầu tiên';
                 hint = 'Nhấn [G] để đậu xe xuống vỉa hè, đứng lại gần [E] rồi đợi khách gọi món.';
@@ -717,9 +777,10 @@ function getActiveGuideTarget() {
             }
         } else if (tutorialStep === 3) {
             if (currentGameState === GAME_STATES.PLAYING_HOME) {
-                target = { mode: 'HOME', x: 500, y: 452, label: 'Ra phố' };
+                target = { mode: 'HOME', x: homeExitPt.x, y: homeExitPt.y, label: 'Ra phố' };
             } else if (indoorShop) {
-                target = { mode: 'SHOP', x: 500, y: 515, label: 'Ra ngoài' };
+                const shopExitPt = window.GameInteriors?.getShopGuidePoint(indoorShop, 'EXIT') || { x: 500, y: 515 };
+                target = { mode: 'SHOP', x: shopExitPt.x, y: shopExitPt.y, label: 'Ra ngoài' };
             } else if (currentGameState === GAME_STATES.PLAYING_STREET) {
                 const visibleNpcs = storyNPCs.filter((n) => n.meeting?.zone === currentZone && !n.meeting.shop);
                 if (visibleNpcs.length) {
@@ -738,7 +799,7 @@ function getActiveGuideTarget() {
             }
         } else if (tutorialStep === 5) {
             if (currentGameState === GAME_STATES.PLAYING_HOME) {
-                target = { mode: 'HOME', x: 252, y: 165, label: 'Giường ngủ' };
+                target = { mode: 'HOME', x: homeBedPt.x, y: homeBedPt.y, label: 'Giường ngủ' };
             } else if (!indoorShop && currentZone === 'HOME_STREET') {
                 target = { mode: 'WORLD', x: 945, y: 425, label: 'Về nhà ngủ' };
             }
@@ -803,8 +864,16 @@ function drawGuideCompassAndBeacon() {
         sy = target.y - Math.round(camera.y);
     } else if (target.mode === 'HOME') {
         if (currentGameState !== GAME_STATES.PLAYING_HOME) return;
+        if (window.GameInteriors?.isCameraActive()) {
+            sx = target.x - Math.round(GameInteriors.camera.x);
+            sy = target.y - Math.round(GameInteriors.camera.y);
+        }
     } else if (target.mode === 'SHOP') {
         if (!indoorShop) return;
+        if (window.GameInteriors?.hasCustomShop(indoorShop)) {
+            sx = target.x - Math.round(GameInteriors.camera.x);
+            sy = target.y - Math.round(GameInteriors.camera.y);
+        }
     }
 
     const padX = 56;
@@ -1023,11 +1092,11 @@ let keys = {
 };
 
 function isAnyModalOpen() {
-    return !!(showBusRoutes || busScene || showYearSummaryModal || yearTwo.showTrailer || showTVModal || showPCModal || showHandbookModal || showDeliveryModal || showManagementModal || showBankModal || showGarage || showShopMenu || showFestivalPanel || showWallCalendar || showNPCSchedule || showMapModal || selectedRentalModal || showMarketModal || showBrewModal || showSleepSummaryModal || activeDialogueNPC);
+    return !!(showBusRoutes || busScene || showYearSummaryModal || yearTwo.showTrailer || showTVModal || showPCModal || showHandbookModal || showDeliveryModal || showManagementModal || showBankModal || showGarage || showShopMenu || showFestivalPanel || showWallCalendar || showNPCSchedule || showMapModal || selectedRentalModal || showMarketModal || showBrewModal || showSleepSummaryModal || activeDialogueNPC || window.GameInteriors?.isWardrobeOpen());
 }
 
 function isTimePausedModalOpen() {
-    return !!(showBusRoutes || busScene || showYearSummaryModal || yearTwo.showTrailer || showTVModal || showPCModal || showHandbookModal || showDeliveryModal || showManagementModal || showBankModal || showGarage || showShopMenu || showFestivalPanel || showWallCalendar || showNPCSchedule || showMapModal || selectedRentalModal || showMarketModal || showSleepSummaryModal || activeDialogueNPC);
+    return !!(showBusRoutes || busScene || showYearSummaryModal || yearTwo.showTrailer || showTVModal || showPCModal || showHandbookModal || showDeliveryModal || showManagementModal || showBankModal || showGarage || showShopMenu || showFestivalPanel || showWallCalendar || showNPCSchedule || showMapModal || selectedRentalModal || showMarketModal || showSleepSummaryModal || activeDialogueNPC || window.GameInteriors?.isWardrobeOpen());
 }
 
 function closeAllModals() {
@@ -1049,6 +1118,7 @@ function closeAllModals() {
     businessDraft = null;
     showMarketModal = false;
     showBrewModal = false;
+    window.GameInteriors?.closeWardrobe();
     if (activeDialogueNPC?.briefingLines) delete activeDialogueNPC.briefingLines;
     activeDialogueNPC = null;
 }
@@ -1196,6 +1266,9 @@ window.addEventListener('keydown', function (e) {
                 if (isAnyModalOpen()) closeAllModals();
                 else leaveShop();
             } else if (low === 'e' && activeDialogueNPC) advanceDialogue();
+            else if ((low === 'e' || e.key === ' ') && !e.repeat && !isAnyModalOpen() && window.GameInteriors?.hasCustomShop(indoorShop)) {
+                GameInteriors.interactShop();
+            }
             else if (low === 'e' && !isAnyModalOpen() && indoorShop.nightlife && indoorShop.name.includes("SKYLINE") && player.y < 315 && player.x >= 325 && player.x <= 450) {
                 const kyDuyen = getShopVisitors(indoorShop).find((npc) => npc.id === 'ky_duyen');
                 if (kyDuyen) openNPCDialogue(kyDuyen);
@@ -1240,6 +1313,7 @@ window.addEventListener('keydown', function (e) {
         if (showPCModal) {
             if (low === '1') { pcModalTab = 'finance'; GameAudio?.playClick(); }
             else if (low === '2') { pcModalTab = 'fridge'; GameAudio?.playClick(); }
+            else if (low === '3') { pcModalTab = 'house'; GameAudio?.playClick(); }
             else if (low === 'q' || e.key === 'Escape') { showPCModal = false; GameAudio?.playModalClose(); }
             return;
         }
@@ -1498,13 +1572,19 @@ function getNPCSchedulePhase() {
     return Math.floor((playerStats.dayOfYear - 1) / 25);
 }
 
+const REP_POINTS_PER_LEVEL = 10;
+const REPUTATION_BALANCE_VERSION = 2;
 let cityReputation = 0;
+let cityReputationPoints = 0;
+let reputationBalanceVersion = REPUTATION_BALANCE_VERSION;
+let legacyReputationPending = false;
+let consecutiveIdleDays = 0;
 let chapterProgress = { year: 0, phase: -1, value: 0, completed: false };
 const chapterGoals = [
-    { action: 'sales', target: 4, title: 'Phục vụ 4 khách', reward: 4 },
-    { action: 'talks', target: 3, title: 'Làm quen với 3 người trong khu phố', reward: 6 },
-    { action: 'regulars', target: 3, title: 'Phục vụ 3 đơn khách quen', reward: 8 },
-    { action: 'rental', target: 1, title: 'Thuê và mở một mặt bằng kinh doanh', reward: 10 }
+    { action: 'sales', target: 35, title: 'Phục vụ 35 ly nước cho khách', reward: 3 },
+    { action: 'talks', target: 10, title: 'Làm quen với 10 cư dân trong thành phố', reward: 4 },
+    { action: 'regulars', target: 12, title: 'Phục vụ 12 đơn khách quen', reward: 5 },
+    { action: 'rental', target: 1, title: 'Thuê và mở một mặt bằng kinh doanh', reward: 6 }
 ];
 
 function getCurrentChapterGoal() {
@@ -1526,29 +1606,90 @@ function ensureChapterProgress(showNotice = false) {
     }
 }
 
-function addCityReputation(amount) {
-    const before = cityReputation;
-    cityReputation = Math.max(0, Math.min(100, cityReputation + amount));
-    if (amount > 0) {
+function formatRepPointsDelta(points, levelDelta = 0) {
+    const sign = points >= 0 ? '+' : '';
+    if (points !== 0 && points % REP_POINTS_PER_LEVEL === 0) {
+        return `${sign}${points / REP_POINTS_PER_LEVEL} Danh tiếng TP`;
+    }
+    const base = `${sign}${points} điểm tiếng tăm`;
+    if (levelDelta > 0) return `${base} (🏅 +${levelDelta} Danh tiếng TP!)`;
+    if (levelDelta < 0) return `${base} (📉 ${levelDelta} Danh tiếng TP)`;
+    return `${base} (${cityReputationPoints}/${REP_POINTS_PER_LEVEL})`;
+}
+
+function addCityReputationPoints(points) {
+    const deltaPts = Math.round(Number(points) || 0);
+    const beforeRep = cityReputation;
+    const beforeTotal = cityReputation * REP_POINTS_PER_LEVEL + cityReputationPoints;
+    const maxTotal = 100 * REP_POINTS_PER_LEVEL;
+    const afterTotal = Math.max(0, Math.min(maxTotal, beforeTotal + deltaPts));
+    cityReputation = Math.floor(afterTotal / REP_POINTS_PER_LEVEL);
+    cityReputationPoints = cityReputation >= 100 ? 0 : (afterTotal % REP_POINTS_PER_LEVEL);
+    const levelDelta = cityReputation - beforeRep;
+
+    if (levelDelta > 0) {
         const unlocks = [
             ['Khu Phố Đắt Hơn', 8], ['Khu Đón Gió', 15], ['Khu Người Già', 22],
             ['Khu Văn Phòng', 30], ['Trung Tâm Sầm Uất', 45], ['Quận 1', 60]
         ];
-        const unlocked = unlocks.filter(([, threshold]) => before < threshold && cityReputation >= threshold).pop();
+        const unlocked = unlocks.filter(([, threshold]) => beforeRep < threshold && cityReputation >= threshold).pop();
         if (unlocked) {
             GameAudio?.playUnlock();
-            showToast(`Danh tiếng ${cityReputation}/100 · Đủ điều kiện thuê mặt bằng tại ${unlocked[0]}!`);
+            showToast(`🏅 Danh tiếng ${cityReputation}/100 · Đủ điều kiện thuê mặt bằng tại ${unlocked[0]}!`);
         }
         checkRecipeUnlockQuests();
     }
+    return { levelDelta, pointDelta: afterTotal - beforeTotal, beforeRep, afterRep: cityReputation };
+}
+
+function addCityReputation(amount) {
+    return addCityReputationPoints((Number(amount) || 0) * REP_POINTS_PER_LEVEL);
+}
+
+function computeBalancedLegacyReputation() {
+    let pts = 0;
+    if (tutorialStep >= TUTORIAL_STEPS.length || (playerStats.day || 1) > 1) pts += 10;
+    const rank = getBaristaRank();
+    for (const r of BARISTA_RANKS) {
+        if (rank.level >= r.level) pts += (r.repReward || 0) * 10;
+    }
+    for (const [id, q] of Object.entries(RECIPE_UNLOCK_QUESTS)) {
+        if (unlockedRecipes.has(id)) pts += (q.rewardRepPoints || 5);
+    }
+    pts += unlockedSignatures.size * 20;
+    pts += Object.keys(rentedProperties).length * 20;
+    if (houseLevel >= 1) pts += 20;
+    if (houseLevel >= 2) pts += 30;
+    const closeFriends = storyNPCs.filter((n) => (n.friendship || 0) >= 100).length;
+    pts += closeFriends * 10;
+    pts += Math.min(25, recipeQuestStats.questsOrShipsDone || 0) * 3;
+    const estDays = Math.max(0, (playerStats.day || 1) - 1);
+    pts += Math.min(estDays * 4, 240);
+    if (chapterProgress.completed) {
+        pts += (getCurrentChapterGoal()?.reward || 3) * 10;
+    }
+    const maxAllowed = Math.max(0, cityReputation - 3);
+    return Math.max(1, Math.min(maxAllowed, Math.round(pts / REP_POINTS_PER_LEVEL)));
+}
+
+function applyLegacyReputationRebalance() {
+    if (!legacyReputationPending) return;
+    const oldRep = cityReputation;
+    const newRep = computeBalancedLegacyReputation();
+    cityReputation = newRep;
+    cityReputationPoints = 0;
+    reputationBalanceVersion = REPUTATION_BALANCE_VERSION;
+    legacyReputationPending = false;
+    GameAudio?.playUnlock();
+    showToast(`⚖️ Đã quy đổi Danh tiếng theo bản cân bằng mới: ${oldRep}/100 → ${newRep}/100 (giữ nguyên toàn bộ tiền, quán, nhà & công thức)!`, 340);
 }
 
 function checkNPCFriendshipMilestone(npc) {
     if (!npc) return;
     if (!npc.repMilestoneClaimed && (npc.friendship || 0) >= 100) {
         npc.repMilestoneClaimed = true;
-        addCityReputation(2);
-        addScreenPopup(500, 428, `🤝 Bạn thân ${npc.name}: +2 Danh tiếng!`, "#f0b643");
+        addCityReputation(1);
+        addScreenPopup(500, 428, `🤝 Bạn thân ${npc.name}: +1 Danh tiếng!`, "#f0b643");
     }
     const sig = SIGNATURE_RECIPES.find((r) => r.mentorId === npc.id);
     if (sig && !unlockedSignatures.has(sig.id) && (npc.friendship || 0) >= sig.reqFriendship) {
@@ -1585,9 +1726,104 @@ function getRentalReputationRequirement(rental, zone = currentZone) {
 // Mỗi giai đoạn: hai chuyến ghé khu khác rồi về khu nhà.
 const npcVisitOffsets = [[1, 3, 0], [2, 5, 0], [3, 6, 0], [4, 7, 0]];
 
+// ============================================================================
+// HỆ THỐNG THỨ TRONG TUẦN, NGÀY ĐÓNG CỬA CỦA QUÁN & NGÀY VẮNG MẶT CỦA NPC
+// (Chuẩn Stardew Valley: Thứ 2 = Ngày 1, 8, 15... -> Chủ Nhật = Ngày 7, 14, 21...)
+// ============================================================================
+const WEEKDAY_NAMES = ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ Nhật'];
+const WEEKDAY_SHORT = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+
+function getWeekdayIndex(day = playerStats.day) {
+    return ((Math.max(1, Math.floor(day || 1)) - 1) % 7);
+}
+function getWeekdayName(day = playerStats.day) {
+    return WEEKDAY_NAMES[getWeekdayIndex(day)];
+}
+function getWeekdayShort(day = playerStats.day) {
+    return WEEKDAY_SHORT[getWeekdayIndex(day)];
+}
+
+// Lịch nghỉ / vắng mặt định kỳ của từng NPC (0=T2, 1=T3, 2=T4, 3=T5, 4=T6, 5=T7, 6=CN)
+const NPC_ABSENCE_SCHEDULE = {
+    // Hẻm 54
+    be_ut:         { days: [2],    reason: 'Tiệm Cô Ba nghỉ Thứ 4 · Ở nhà phụ gia đình' },
+    anh_hung:      { days: [6],    reason: 'Về quê thăm nhà dịp Chủ Nhật' },
+    chu_tu:        { days: [4],    reason: 'Đi họp phường & sang thăm cháu ngoại' },
+    my_linh:       { days: [3],    reason: 'Nghỉ Thứ 5 · Ở nhà học thêm & nghỉ ngơi' },
+    anh_phuc:      { days: [6],    reason: 'Tiệm Sửa Xe nghỉ Chủ Nhật' },
+    // Phố Đắt Hơn & Bệnh Viện
+    phuong_vy:     { days: [1],    reason: "Tiệm L'Amour nghỉ Thứ 3 · Đi nhập bơ bột Pháp" },
+    duc_anh:       { days: [3],    reason: 'Hiệu Sách nghỉ Thứ 5 · Đi săn sách cũ' },
+    co_mai:        { days: [1],    reason: 'Tiệm Hoa nghỉ Thứ 3 · Lên chợ đầu mối nhập hoa' },
+    bao_nam:       { days: [0],    reason: 'Đi khảo sát công trình ngoại thành' },
+    bac_si_tuan:   { days: [6],    reason: 'Nghỉ trực Chủ Nhật ở nhà' },
+    y_ta_ngoc_han: { days: [2],    reason: 'Nghỉ bù sau ca trực đêm' },
+    // Đại Lộ Trung Tâm
+    ong_khai:      { days: [6],    reason: 'Showroom nghỉ Chủ Nhật · Đi đánh golf' },
+    ha_vy:         { days: [0],    reason: 'Saigon Chic nghỉ Thứ 2 · Nhập hàng mới' },
+    minh_khoa:     { days: [1],    reason: 'Đi chụp bộ ảnh ngoại cảnh ngoài tỉnh' },
+    lan_chi:       { days: [0],    reason: 'Tiệm Trang Sức nghỉ Thứ 2' },
+    quoc_huy:      { days: [6],    reason: 'Nghỉ giao hàng Chủ Nhật' },
+    // Khu Văn Phòng
+    bao_ngoc:      { days: [6],    reason: 'Nghỉ Chủ Nhật ở nhà đọc tài liệu' },
+    sep_hoang:     { days: [5, 6], reason: 'Cuối tuần đi công tác & gặp đối tác tỉnh' },
+    thu_trang:     { days: [5, 6], reason: 'Văn phòng nghỉ hành chính cuối tuần' },
+    duc_tin:       { days: [6],    reason: 'Chủ Nhật ở nhà ngủ bù & sửa máy tính' },
+    anh_thao:      { days: [5, 6], reason: 'Cao ốc Saigon Tower nghỉ cuối tuần' },
+    // Công Viên
+    thao_nhi:      { days: [2],    reason: 'Đi vẽ ký họa ngoại thành vào Thứ 4' },
+    nhiep_anh_lam: { days: [2],    reason: 'Đi săn ảnh bình minh ngoại thành vào Thứ 4' },
+    bac_nam:       { days: [0],    reason: 'Nghỉ ca chăm vườn đầu tuần' },
+    yen_nhi:       { days: [3],    reason: 'Học xưởng vẽ trên trường Mỹ Thuật' },
+    // Quận 1 Phố Đêm
+    ky_duyen:      { days: [0, 1], reason: 'Skyline nghỉ T2–T3 · Ở nhà dưỡng giọng hát' },
+    dj_ken:        { days: [0, 1], reason: 'Club nghỉ T2–T3 · Làm nhạc trong phòng thu' },
+    mai_anh:       { days: [0],    reason: 'Nhà hàng đêm nghỉ Thứ 2' },
+    tuan_vu:       { days: [1],    reason: 'Nghỉ ngơi phục hồi sau ca đêm' },
+    // Khu Người Già, Chợ Kênh & Ven Biển
+    ong_bay:       { days: [0],    reason: 'Phố Cổ nghỉ đầu tuần · Ở nhà thưởng trà' },
+    ba_sau:        { days: [0],    reason: 'Ở nhà thăm con cháu ngày Thứ 2' },
+    bac_son:       { days: [0],    reason: 'Tiệm Đồ Cổ nghỉ Thứ 2' },
+    co_huong:      { days: [0],    reason: 'Nghỉ Thứ 2 · Đi chùa đầu tuần' },
+    nhat_long:     { days: [6],    reason: 'Chợ Kênh nghỉ Chủ Nhật' },
+    chi_man:       { days: [6],    reason: 'Tiệm Cá nghỉ Chủ Nhật · Đi thăm gia đình' },
+    thao_vy:       { days: [6],    reason: 'Nghỉ Chủ Nhật ở nhà' },
+    gia_bao:       { days: [6],    reason: 'Về thăm nhà cuối tuần' }
+};
+
+function getNPCAbsenceInfo(npc, day = playerStats.day) {
+    if (!npc) return null;
+    const rec = NPC_ABSENCE_SCHEDULE[npc.id];
+    if (!rec) return null;
+    const wd = getWeekdayIndex(day);
+    if (!rec.days.includes(wd)) return null;
+    // Ngoại lệ quan trọng để không kẹt Tân thủ / Sinh nhật / Lễ hội / Lễ cưới / Bạn đời
+    if (day === 1 && npc.zone === 'HOME_STREET') return null;
+    const dayOfYearForDay = ((Math.max(1, Math.floor(day)) - 1) % GAME_CONFIG.TIME.DAYS_PER_YEAR) + 1;
+    if (npc.birthday === dayOfYearForDay) return null;
+    if (spouse === npc) return null;
+    if (engagedNPC === npc && weddingDay !== null && day >= weddingDay) return null;
+    if (day === playerStats.day) {
+        const fest = getTodayFestival();
+        if (fest && getFestivalAttendees(fest).includes(npc)) return null;
+    }
+    return { weekday: WEEKDAY_NAMES[wd], reason: rec.reason, days: rec.days };
+}
+
+function isNPCAbsentToday(npc, day = playerStats.day) {
+    return Boolean(getNPCAbsenceInfo(npc, day));
+}
+
+function getNPCDayOffShort(npc) {
+    const rec = npc ? NPC_ABSENCE_SCHEDULE[npc.id] : null;
+    if (!rec || !rec.days.length) return '';
+    return rec.days.map((d) => WEEKDAY_SHORT[d]).join(', ');
+}
+
 function getNPCSchedule(homeZone, rosterIndex) {
     const festival = getTodayFestival();
     const npc = npcRosters[homeZone][rosterIndex];
+    if (isNPCAbsentToday(npc)) return [];
     const attendee = getFestivalAttendees(festival).indexOf(npc);
     if (attendee >= 0) {
         const homeSpot = npcMeetingSpots[rosterIndex % npcMeetingSpots.length];
@@ -1613,7 +1849,8 @@ function getNPCSchedule(homeZone, rosterIndex) {
     let result = schedule;
     for (const [zone, name, start, end] of appts) {
         const shop = shopsByZone[zone]?.find((entry) => entry.name.includes(name));
-        if (!shop) continue;
+        // Nếu quán đó đóng cửa định kỳ hôm nay thì NPC không vào quán đó!
+        if (!shop || shopClosedToday(shop)) continue;
         const next = [];
         for (const slot of result) {
             if (slot.end <= start || slot.start >= end) {
@@ -2457,6 +2694,11 @@ function relationshipAction(npc) {
 
 function handleRelationshipAction(npc) {
     if (!relationshipAction(npc) || spouse) return;
+    if (houseLevel < 1) {
+        GameAudio?.playError();
+        showToast("🏠 Phòng trọ Hẻm 54 còn quá nhỏ để rước bạn đời về ở! Hãy mở Máy Tính ở nhà (Tab 3: Nâng Cấp Nhà) lên Nhà Phố Cấp 2 (12.000.000đ) trước nhé!", 320);
+        return;
+    }
     if (engagedNPC === npc) {
         if (weddingDay !== null) {
             showToast("Lễ cưới tại Công Viên lúc 09:00–21:00 · " + tailoringPickupDate(weddingDay));
@@ -2788,20 +3030,61 @@ function getShopHours(title, rental) {
     return [8, 20];
 }
 
+function getShopClosedDays(title, rental) {
+    if (rental) return [];
+    if (/BỆNH VIỆN|XE ĐẠP/.test(title)) return [];
+    if (title.includes("CÔ BA")) return [2];                       // Nghỉ Thứ 4 (như Pierre's Stardew!)
+    if (/TẠP HÓA VEN KÊNH/.test(title)) return [0];                // Nghỉ Thứ 2 (lệch với Cô Ba!)
+    if (/QUÁN ĂN SÁNG|SỬA XE|SHOWROOM|TIỆM GẠO|HỦ TIẾU|TIỆM CÁ|TIỆM CHÈ/.test(title)) return [6]; // Nghỉ Chủ Nhật
+    if (/TIỆM MAY|SAIGON CHIC|TIỆM GIÀY|TRANG SỨC|TRÀ ĐẠO|TIỆM TRÀ|ĐỒ CỔ|NƯỚNG|ỐC|LẨU/.test(title)) return [0]; // Nghỉ Thứ 2
+    if (/L['’]AMOUR|TIỆM HOA/.test(title)) return [1];             // Nghỉ Thứ 3
+    if (/HIỆU SÁCH|NHÀ SÁCH/.test(title)) return [3];              // Nghỉ Thứ 5
+    if (/SKYLINE|NEON|CLUB|LOUNGE|BAR|BIA SÂN THƯỢNG|NHÀ HÁT/.test(title)) return [0, 1]; // Phố đêm nghỉ T2 & T3
+    if (/NGÂN HÀNG|VIETBANK|CAO ỐC|VĂN PHÒNG|CƠM TRƯA/.test(title)) return [5, 6]; // Công sở nghỉ T7 & CN
+    return [];
+}
+
 function registerShop(zone, title, x, y, w, h, gateW) {
     const rental = (GAME_CONFIG.RENTALS[zone] || []).find((item) => item.x === x && item.y === y);
     if (!rental && (!title || /^(NHÀ (HẺM|VEN|CỔ|GỖ|HOA|HƯƠNG|XƯA|VƯỜN|GẠCH|PHÁP|HỒNG)|DINH THỰ|BIỆT THỰ)/.test(title))) return;
     const name = rental ? rental.name : title.replace(/^[^A-ZÀ-Ỹ]+/u, '');
     const [opens, closes] = getShopHours(title, rental);
+    const closedDays = getShopClosedDays(title, rental);
     (shopsByZone[zone] ??= []).push({
-        name, rental, opens, closes, x, y, w, h, gateW,
+        name, rental, opens, closes, closedDays, x, y, w, h, gateW,
         menu: shopMenus.find(([pattern]) => pattern.test(title))?.[1],
         market: title.includes('CÔ BA'), bikes: title.includes('THUÊ XE ĐẠP'),
         nightlife: /CLUB|LOUNGE|BAR/.test(title), food: /NƯỚNG|ỐC|LẨU|BIA|HỦ TIẾU|BÁNH/.test(title)
     });
 }
 
+function shopClosedToday(shop, day = playerStats.day) {
+    if (!shop || !shop.closedDays || !shop.closedDays.length) return false;
+    if (shop.market && day === playerStats.day && isTutorialActive() && tutorialStep <= 1) return false;
+    return shop.closedDays.includes(getWeekdayIndex(day));
+}
+
+function shopClosedDaysLabel(shop) {
+    if (!shop || !shop.closedDays || !shop.closedDays.length) return '';
+    return shop.closedDays.map((d) => WEEKDAY_NAMES[d]).join(' & ');
+}
+
+function getClosedShopsSummary(day = playerStats.day) {
+    const wd = getWeekdayIndex(day);
+    const summaries = [
+        'Tiệm May, Saigon Chic, Giày, Trang Sức, Phố Cổ, Club/Bar, Q.1 Đêm',
+        "Tiệm Bánh L'Amour, Tiệm Hoa, Club/Bar, Bia Sân Thượng, Nhà Hát",
+        'Tiệm Tạp Hóa Cô Ba (Chợ sớm — có thể mua tạm ở Tạp Hóa Ven Kênh)',
+        'Hiệu Sách Nhà Nam & Nhà Sách Trung Tâm',
+        'Không có quán lớn đóng cửa (Mở cửa đồng loạt!)',
+        'VietBank, Cao Ốc Saigon Tower, Văn Phòng, Cơm Trưa',
+        'Quán Ăn Sáng, Tiệm Sửa Xe, Showroom Xe, VietBank, Văn Phòng, Chợ Kênh'
+    ];
+    return summaries[wd] || 'Mở cửa bình thường';
+}
+
 function shopIsOpen(shop) {
+    if (shopClosedToday(shop)) return false;
     return (!shop.rental || rentedProperties[shop.rental.id]) &&
         playerStats.hour >= shop.opens && playerStats.hour < shop.closes;
 }
@@ -2809,13 +3092,23 @@ function shopIsOpen(shop) {
 function shopHoursLabel(shop) {
     if (shop.opens === 0 && shop.closes >= 24) return '24/24';
     const format = (hour) => String(Math.floor(hour)).padStart(2, '0') + (hour % 1 ? ':30' : ':00');
-    return format(shop.opens) + '–' + format(shop.closes);
+    const hrs = format(shop.opens) + '–' + format(shop.closes);
+    if (shop.closedDays && shop.closedDays.length) {
+        const off = shop.closedDays.map((d) => WEEKDAY_SHORT[d]).join(',');
+        return `${hrs} (Nghỉ ${off})`;
+    }
+    return hrs;
 }
 
 function enterShop(shop) {
     if (shop.rental && !rentedProperties[shop.rental.id]) {
         closeAllModals();
         selectedRentalModal = shop.rental;
+        return;
+    }
+    if (shopClosedToday(shop)) {
+        GameAudio?.playError();
+        showToast(`🔒 ${shop.name} nghỉ định kỳ vào ${shopClosedDaysLabel(shop)}! Hôm nay là ${getWeekdayName()}.`, 240);
         return;
     }
     if (!shopIsOpen(shop)) {
@@ -2832,15 +3125,18 @@ function enterShop(shop) {
     closeAllModals();
     outdoorPosition = { x: shop.x + shop.w / 2 - 18, y: shop.y + shop.h + 8 };
     indoorShop = shop;
-    if (shop.name.includes("BỆNH VIỆN")) {
+    if (window.GameInteriors?.hasCustomShop(shop)) {
+        GameInteriors.enterShop(shop);
+    } else if (shop.name.includes("BỆNH VIỆN")) {
         hospitalFloor = 0;
         player.x = 482;
         player.y = 528;
+        player.dir = 'up';
     } else {
         player.x = 480;
         player.y = 473;
+        player.dir = 'up';
     }
-    player.dir = 'up';
     nearbyInteractable = null;
     GameAudio?.playDoor();
 }
@@ -3035,6 +3331,10 @@ function takeBankLoan(){
 }
 
 function updateShopInterior() {
+    if (window.GameInteriors?.hasCustomShop(indoorShop)) {
+        GameInteriors.updateShop(indoorShop);
+        return;
+    }
     if (!shopIsOpen(indoorShop)) {
         const name = indoorShop.name;
         leaveShop();
@@ -3320,6 +3620,10 @@ function drawHospitalInterior(shop) {
 
 function drawShopInterior() {
     const shop = indoorShop;
+    if (window.GameInteriors?.hasCustomShop(shop)) {
+        GameInteriors.drawShop(shop);
+        return;
+    }
     if (shop.name.includes("BỆNH VIỆN")) {
         drawHospitalInterior(shop);
         return;
@@ -5681,6 +5985,32 @@ function confirmStartNextDay() {
         morningMsg = `${wInfo.icon} Năm ${playerStats.year} • Ngày ${playerStats.dayOfYear}/100 (${wInfo.name})! Chợ sớm giảm 20% trước 8h.`;
     }
 
+    // Kiểm tra kỷ luật mở bán của ngày vừa kết thúc trước khi reset dailyReport
+    const prevDayWasFestival = Boolean(getTodayFestival());
+    const prevDayWasWedding = (weddingDay !== null && playerStats.day === weddingDay);
+    const hasAutoOperatingBiz = Object.values(businesses).some((b) =>
+        !b.pending && !b.rentOverdue && (b.hasStaff || (b.type?.daily || 0) > 0)
+    );
+    let idleRepPenaltyMsg = null;
+    if (playerStats.day > 1 && !wokeAtHospital && !prevDayWasFestival && !prevDayWasWedding && !hasAutoOperatingBiz) {
+        if ((dailyReport.cupsSold || 0) <= 0) {
+            consecutiveIdleDays += 1;
+            if (consecutiveIdleDays >= 3) {
+                const penPts = 4;
+                const penRes = addCityReputationPoints(-penPts);
+                customerReputation = Math.max(0, customerReputation - 3);
+                const penTag = penRes.levelDelta < 0
+                    ? `-${penPts} điểm tiếng tăm (${penRes.levelDelta} Danh tiếng TP)`
+                    : `-${penPts} điểm tiếng tăm`;
+                idleRepPenaltyMsg = `📉 Bỏ quán ${consecutiveIdleDays} ngày liền không bán ly nào (${penTag}, -3 Uy tín)`;
+            }
+        } else {
+            consecutiveIdleDays = 0;
+        }
+    } else if ((dailyReport.cupsSold || 0) > 0 || hasAutoOperatingBiz) {
+        consecutiveIdleDays = 0;
+    }
+
     // Reset thống kê ngày mới trước khi quyết toán doanh nghiệp/thuê mặt bằng sáng hôm nay
     dailyReport = {
         cupsSold: 0,
@@ -5694,8 +6024,11 @@ function confirmStartNextDay() {
     regularContractPaid = false;
 
     settleBusinesses();
+    if (idleRepPenaltyMsg) {
+        businessNews.push(idleRepPenaltyMsg);
+    }
     if (finishedTutorialToday) {
-        businessNews.unshift("🎓 Hoàn thành Tân Thủ (+500.000đ & +2 Danh tiếng)");
+        businessNews.unshift("🎓 Hoàn thành Tân Thủ (+500.000đ & +1 Danh tiếng)");
     }
     const spoiled = processDailyIngredientSpoilage();
     const spoiledParts = [];
@@ -5757,9 +6090,12 @@ function confirmStartNextDay() {
         }
     } else {
         currentGameState = GAME_STATES.PLAYING_HOME;
-        player.x = 301;
-        player.y = 199;
-        player.dir = 'down';
+        if (window.GameInteriors) GameInteriors.enterHome('bed');
+        else {
+            player.x = 301;
+            player.y = 199;
+            player.dir = 'down';
+        }
     }
     if (window.GameCloud?.isLoggedIn()) {
         GameCloud.saveSlot(GameCloud.activeSlot, exportSaveData()).then((res) => {
@@ -5867,7 +6203,7 @@ function handleFestivalClick(x, y) {
         festivalResult = isGood ? 60 : 25;
         festivalPartner.friendship += festivalResult;
         checkNPCFriendshipMilestone(festivalPartner);
-        if (isGood) addCityReputation(2);
+        if (isGood) addCityReputation(1);
         GameAudio?.playFestivalHit(isGood);
     }
 }
@@ -6012,18 +6348,21 @@ function brewAndSellDrink(recipe) {
     totalRevenueEarned += finalPrice;
     const newRank = getBaristaRank();
     if (newRank.level > prevRank.level) {
-        addCityReputation(3);
+        const rankRep = newRank.repReward || 1;
+        addCityReputation(rankRep);
         GameAudio?.playUnlock();
         addScreenPopup(500, 180, `🏆 LÊN CẤP BARISTA LV.${newRank.level}: ${newRank.name}!`, "#f0b643");
-        showToast(`🏆 Chúc mừng lên cấp Barista Lv.${newRank.level} (${newRank.name})! Giá bán x${newRank.priceMult.toFixed(2)}, +3 Danh tiếng!`, 300);
+        showToast(`🏆 Chúc mừng lên cấp Barista Lv.${newRank.level} (${newRank.name})! Giá bán x${newRank.priceMult.toFixed(2)}, +${rankRep} Danh tiếng!`, 300);
     }
     if (isVip) {
         matchedCustomer.isVipReviewer = false;
+        matchedCustomer.vipWaitTimer = 0;
         customerReputation = Math.min(100, customerReputation + 6);
-        addCityReputation(2);
+        const vipRes = addCityReputationPoints(8);
+        const vipRepLabel = formatRepPointsDelta(8, vipRes.levelDelta);
         vipRushTimer = 3600;
         GameAudio?.playUnlock();
-        addScreenPopup(500, 152, "⭐ FOOD REVIEWER HÀI LÒNG! +2 Danh tiếng & Giờ Cao Điểm!", "#f0b643");
+        addScreenPopup(500, 152, `⭐ FOOD REVIEWER HÀI LÒNG! ${vipRepLabel} & Giờ Cao Điểm!`, "#f0b643");
     }
     recordDailyQuestProgress('sell_zone', { zone: currentZone });
     recordDailyQuestProgress('sell_drink', { recipeId: recipe.id });
@@ -6036,12 +6375,21 @@ function brewAndSellDrink(recipe) {
             playerStats.money += reward;
             dailyReport.revenue += reward;
             customerReputation = Math.min(100, customerReputation + 4);
-            addCityReputation(1);
+            const regRes = addCityReputationPoints(2);
+            const regRepLabel = formatRepPointsDelta(2, regRes.levelDelta);
             regularContractPaid = true;
-            showToast(`Khách quen đủ 3/3 đơn · thưởng hợp đồng ${moneyLabel(reward)} & +1 Danh tiếng!`);
+            showToast(`Khách quen đủ 3/3 đơn · thưởng hợp đồng ${moneyLabel(reward)} & ${regRepLabel}!`);
         }
     }
-    const satisfaction=priceOptions[dailyPriceIndex] > 1.1 ? -1 : 1;
+    const isOverpriced = priceOptions[dailyPriceIndex] > 1.1;
+    const satisfaction = isOverpriced ? -1 : 1;
+    if (isOverpriced && customerReputation < 30 && Math.random() < 0.30) {
+        const penRes = addCityReputationPoints(-1);
+        addFloatingText(matchedCustomer.x + 18, matchedCustomer.y - 46, "Giá hơi cao! -1đ uy tín", "#e74c3c");
+        if (penRes.levelDelta < 0) {
+            showToast("📉 Khách phàn nàn giá bán 115% quá chát khi quán chưa đủ uy tín (-1 Danh tiếng TP)!", 220);
+        }
+    }
     customerReputation=Math.max(0,Math.min(100,customerReputation+satisfaction+(upgrades.seating?1:0)));
     if(satisfaction>0 && customerReputation>=12 && Math.random()<0.16){
         const regular=storyNPCs.find(n=>n.friendship>=80&&n.birthday!==playerStats.dayOfYear);
@@ -6208,12 +6556,16 @@ function triggerInteractable(inter) {
         closeAllModals();
         showTVModal = true;
         GameAudio?.playModalOpen();
+    } else if (inter.type === 'WARDROBE') {
+        window.GameInteriors?.openWardrobe('home');
+    } else if (inter.type === 'HOME_PROP') {
+        if (typeof inter.action === 'function') inter.action();
     } else if (inter.type === 'ALLEY_BOARD') {
         if (!dailyQuest) dailyQuest = rollDailyQuest();
         showToast(
             dailyQuest.completed
                 ? `✅ Bảng Tin Hẻm 54: Đã xong nhiệm vụ hôm nay (${dailyQuest.title})! Hẹn sáng mai có tin mới.`
-                : `📋 Nhiệm vụ hôm nay: ${dailyQuest.title} (${dailyQuest.progress}/${dailyQuest.target}) · Thưởng ${moneyLabel(dailyQuest.rewardMoney)} & +${dailyQuest.rewardRep} Danh tiếng!`,
+                : `📋 Nhiệm vụ hôm nay: ${dailyQuest.title} (${dailyQuest.progress}/${dailyQuest.target}) · Thưởng ${moneyLabel(dailyQuest.rewardMoney)} & +${getDailyQuestRepPoints(dailyQuest)} điểm tiếng tăm!`,
             300
         );
     } else if (inter.type === 'DELIVERY_NPC') {
@@ -6576,8 +6928,10 @@ function generateDeliveryOffers() {
         const recipe = unlockedPool[Math.floor(Math.random() * unlockedPool.length)];
         const zoneKey = targetZones[Math.floor(Math.random() * targetZones.length)];
         const zone = GAME_CONFIG.ZONES[zoneKey];
-        const zoneRoster = npcRosters[zoneKey]?.length ? npcRosters[zoneKey] : storyNPCs;
-        const customerNpc = zoneRoster[Math.floor(Math.random() * zoneRoster.length)];
+        const rawRoster = npcRosters[zoneKey]?.length ? npcRosters[zoneKey] : storyNPCs;
+        const presentRoster = rawRoster.filter((n) => !isNPCAbsentToday(n));
+        const zoneRoster = presentRoster.length ? presentRoster : storyNPCs.filter((n) => !isNPCAbsentToday(n));
+        const customerNpc = (zoneRoster.length ? zoneRoster : rawRoster)[Math.floor(Math.random() * (zoneRoster.length ? zoneRoster.length : rawRoster.length))];
         const cups = 2 + Math.floor(Math.random() * 3);
         const shipBonus = 18000 + Math.floor(Math.random() * 15000);
         const unitPrice = recipe.baseSellPrice || 24000;
@@ -6647,14 +7001,19 @@ function deliverActiveOrder() {
     totalRevenueEarned += activeDeliveryOrder.reward;
     const newRank = getBaristaRank();
     if (newRank.level > prevRank.level) {
-        addCityReputation(3);
+        const rankRep = newRank.repReward || 1;
+        addCityReputation(rankRep);
         GameAudio?.playUnlock();
-        addScreenPopup(500, 180, `🏆 LÊN CẤP BARISTA LV.${newRank.level}: ${newRank.name}!`, "#f0b643");
+        addScreenPopup(500, 180, `🏆 LÊN CẤP BARISTA LV.${newRank.level}: ${newRank.name} (+${rankRep} DT)!`, "#f0b643");
     }
     deliveryCompletedToday += 1;
     recipeQuestStats.questsOrShipsDone += 1;
     const earnedRepToday = deliveryCompletedToday === 1;
-    if (earnedRepToday) addCityReputation(1);
+    let shipRepLabel = "";
+    if (earnedRepToday) {
+        const shipRes = addCityReputationPoints(2);
+        shipRepLabel = ` · ${formatRepPointsDelta(2, shipRes.levelDelta)}`;
+    }
     checkRecipeUnlockQuests();
     GameAudio?.playCoin();
     const targetNpc = storyNPCs.find((n) => n.id === activeDeliveryOrder.customerId);
@@ -6669,7 +7028,7 @@ function deliverActiveOrder() {
     activeDeliveryOrder = null;
     if (!deliveryOffers.length) generateDeliveryOffers();
     showDeliveryModal = false;
-    showToast(`✅ Đã giao đơn cho ${doneName} tại ${doneZone}! +${moneyLabel(doneReward)}${earnedRepToday ? ' (+1 Danh tiếng đơn đầu ngày)' : ''}`);
+    showToast(`✅ Đã giao đơn cho ${doneName} tại ${doneZone}! +${moneyLabel(doneReward)}${shipRepLabel}`);
 }
 
 function checkDeliveryExpiration() {
@@ -6677,8 +7036,10 @@ function checkDeliveryExpiration() {
     if (playerStats.hour >= activeDeliveryOrder.deadlineHour) {
         const failedZone = activeDeliveryOrder.zoneName;
         activeDeliveryOrder = null;
+        const penRes = addCityReputationPoints(-3);
+        customerReputation = Math.max(0, customerReputation - 2);
         GameAudio?.playError();
-        showToast(`⏰ Quá giờ giao đơn đến ${failedZone}! Đơn ship đã bị hủy.`);
+        showToast(`⏰ Quá giờ giao đơn đến ${failedZone}! Đơn ship bị hủy (${formatRepPointsDelta(-3, penRes.levelDelta)}, -2 Uy tín).`, 260);
     }
 }
 
@@ -6896,6 +7257,7 @@ function clearCartCustomers() {
             c.state = 'wandering';
             c.targetSpotId = null;
             c.isVipReviewer = false;
+            c.vipWaitTimer = 0;
             c.orderTimer = 0;
         }
     });
@@ -7346,7 +7708,11 @@ canvas.addEventListener('click', function (event) {
                 }
             } else if (showMarketModal) handleMarketModalClick(mouseX, mouseY);
             else if (showBrewModal) handleBrewModalClick(mouseX, mouseY);
-            else if (indoorShop.name.includes("BỆNH VIỆN")) {
+            else if (window.GameInteriors?.isWardrobeOpen()) {
+                GameInteriors.handleWardrobeClick(mouseX, mouseY);
+            } else if (window.GameInteriors?.hasCustomShop(indoorShop)) {
+                GameInteriors.handleShopClick(indoorShop, mouseX, mouseY);
+            } else if (indoorShop.name.includes("BỆNH VIỆN")) {
                 for (let idx = 0; idx < 3; idx++) {
                     const bx = 446 + idx * 124;
                     if (mouseX >= bx && mouseX <= bx + 118 && mouseY >= 40 && mouseY <= 68) {
@@ -7405,6 +7771,13 @@ canvas.addEventListener('click', function (event) {
         if (showPCModal) {
             handlePCModalClick(mouseX, mouseY);
             return;
+        }
+        if (window.GameInteriors?.isWardrobeOpen()) {
+            GameInteriors.handleWardrobeClick(mouseX, mouseY);
+            return;
+        }
+        if (currentGameState === GAME_STATES.PLAYING_HOME && !isAnyModalOpen() && window.GameInteriors && mouseY >= 74) {
+            if (GameInteriors.handleHomeClick(mouseX, mouseY)) return;
         }
         if (currentGameState === GAME_STATES.PLAYING_HOME && !isAnyModalOpen() &&
             mouseX >= roomPC.x - 6 && mouseX <= roomPC.x + roomPC.w + 6 &&
@@ -7700,7 +8073,7 @@ function grantPlayerBirthdayRewards() {
     addInventory('coffee', 3);
     addInventory('milk', 2);
     addInventory('fruit', 2);
-    addCityReputation(spouse ? 2 : 1);
+    addCityReputationPoints(spouse ? 15 : 5);
     GameAudio?.playUnlock();
 
     const senderNames = [
@@ -7779,6 +8152,10 @@ function leaveHome() {
 const homeExit = { x: 438, y: 447, w: 124, h: 22 };
 
 function updateHome() {
+    if (window.GameInteriors) {
+        GameInteriors.updateHome();
+        return;
+    }
     updatePlayerMovement(205, 765, 130, 467);
 
     nearbyInteractable = null;
@@ -7871,8 +8248,14 @@ function updateShopCustomers(festival = null) {
                 chosen.targetX = spot.x + activeCount * 36;
                 chosen.targetY = spot.y;
                 chosen.isRegularOrder = customerReputation >= 12 && Math.random() < Math.min(0.55, 0.15 + customerReputation / 250);
-                chosen.isVipReviewer = !vipSpawnedToday && (dailyReport.cupsSold >= 1 || playerStats.hour >= 8) && Math.random() < 0.22;
-                if (chosen.isVipReviewer) vipSpawnedToday = true;
+                const vipCooldownReady = (playerStats.day - lastVipSpawnDay) >= 4;
+                chosen.isVipReviewer = !vipSpawnedToday && vipCooldownReady && (dailyReport.cupsSold >= 1 || playerStats.hour >= 8) && Math.random() < 0.14;
+                if (chosen.isVipReviewer) {
+                    vipSpawnedToday = true;
+                    lastVipSpawnDay = playerStats.day;
+                    chosen.vipWaitTimer = 0;
+                    chosen.vipMaxWait = 2700; // ~45 giây thực tế để pha đúng món
+                }
                 const availRecipes = getAvailableRecipes();
                 const unlockedBase = getUnlockedBaseRecipes();
                 const focusIdx = Math.min(availRecipes.length - 1, dailyRecipeIndex % unlockedBase.length);
@@ -7915,9 +8298,32 @@ function updateShopCustomers(festival = null) {
             }
         } else if (cust.state === 'waiting_order') {
             if (!activeSpots.some((s) => s.spotId === cust.targetSpotId)) {
+                if (cust.isVipReviewer) {
+                    const penRes = addCityReputationPoints(-5);
+                    customerReputation = Math.max(0, customerReputation - 3);
+                    GameAudio?.playError();
+                    showToast(`😠 Food Reviewer VIP bị cho leo cây khi bạn đóng quầy! (${formatRepPointsDelta(-5, penRes.levelDelta)}, -3 Uy tín)`, 260);
+                }
                 cust.state = 'wandering';
                 cust.targetSpotId = null;
                 cust.isVipReviewer = false;
+                cust.vipWaitTimer = 0;
+            } else if (cust.isVipReviewer) {
+                cust.vipWaitTimer = (cust.vipWaitTimer || 0) + dt;
+                const maxWait = cust.vipMaxWait || 2700;
+                if (cust.vipWaitTimer >= maxWait) {
+                    cust.state = 'leaving';
+                    cust.dir = Math.random() < 0.5 ? -1 : 1;
+                    cust.orderTimer = 0;
+                    cust.targetSpotId = null;
+                    cust.isVipReviewer = false;
+                    cust.vipWaitTimer = 0;
+                    const penRes = addCityReputationPoints(-10);
+                    customerReputation = Math.max(0, customerReputation - 5);
+                    GameAudio?.playError();
+                    addScreenPopup(500, 152, "😠 VIP CHỜ QUÁ LÂU! -1 Danh tiếng TP", "#e74c3c");
+                    showToast(`😠 Food Reviewer VIP chờ quá lâu đã bỏ đi và viết review 1 sao! (${formatRepPointsDelta(-10, penRes.levelDelta)}, -5 Uy tín quán)`, 300);
+                }
             }
         } else if (cust.state === 'leaving') {
             cust.x += cust.speed * cust.dir * dt;
@@ -8012,7 +8418,11 @@ function updateStreet() {
             const isDeliveryCustomer = activeDeliveryOrder && activeDeliveryOrder.customerId === npc.id;
             const meeting = isDeliveryCustomer
                 ? { zone: activeDeliveryOrder.zoneKey, spot: npcMeetingSpots[index % npcMeetingSpots.length], shop: null, isDeliverySpot: true }
-                : (schedule.find(({ end }) => playerStats.hour < end) ?? schedule.at(-1));
+                : (schedule.find(({ end }) => playerStats.hour < end) ?? schedule.at(-1) ?? null);
+            if (!meeting) {
+                npc.meeting = null;
+                return;
+            }
             if (npc.meeting?.spot !== meeting.spot || npc.meeting?.zone !== meeting.zone || Boolean(npc.meeting?.isDeliverySpot) !== Boolean(meeting.isDeliverySpot)) {
                 npc.meeting = meeting;
                 npc.x = meeting.spot.label === 'Quảng trường'
@@ -8066,9 +8476,12 @@ function updateStreet() {
             } else {
                 activeVehicle = null;
                 currentGameState = GAME_STATES.PLAYING_HOME;
-                player.x = 484;
-                player.y = 412;
-                player.dir = 'up';
+                if (window.GameInteriors) GameInteriors.enterHome('door');
+                else {
+                    player.x = 484;
+                    player.y = 412;
+                    player.dir = 'up';
+                }
                 GameAudio?.playDoor();
                 return;
             }
@@ -8078,10 +8491,14 @@ function updateStreet() {
     const shop = (shopsByZone[currentZone] || []).find(({ x, y, w, h }) =>
         Math.hypot(player.x + 18 - (x + w / 2), player.y + 24 - (y + h + 14)) < 78);
     if (shop) {
+        const closedDay = shopClosedToday(shop);
         const action = shop.rental && !rentedProperties[shop.rental.id] ? "Xem mặt bằng" :
+            closedDay ? `Nghỉ ${getWeekdayName()}` :
             shopIsOpen(shop) ? "Vào trong" : "Đang đóng";
         nearbyInteractable = { type: 'SHOP_ENTRY', data: shop,
-            label: `${shop.name} · ${shopHoursLabel(shop)} · [E] ${action}` };
+            label: closedDay
+                ? `🔒 ${shop.name} · Nghỉ định kỳ ${shopClosedDaysLabel(shop)} (${shopHoursLabel(shop)})`
+                : `${shop.name} · ${shopHoursLabel(shop)} · [E] ${action}` };
     }
 
     if (ridingBicycle && currentZone === 'BREEZE_AREA' &&
@@ -8795,7 +9212,8 @@ function drawHandbookModal() {
         { h: '4. Thời tiết, Thể lực & Mặt bằng', t: [
             '• Nắng gắt bán chạy Bạc Xỉu; Mưa/Bão quán có mái',
             '  che ổn định hơn. Ăn Bánh Mì hồi +38 ⚡ hoặc đi ngủ.',
-            '• Tăng Danh tiếng (0–100) để thuê mặt bằng lớn hơn.',
+            '• 10 Điểm tiếng tăm = +1 Danh tiếng TP (0–100).',
+            '• Tránh để VIP chờ lâu, trễ đơn ship hoặc bỏ quán 3 ngày!',
             '• Có thể rủ NPC thân thiết góp vốn mở quán (chú ý',
             '  hợp đồng/biên nhận kẻo bị ôm tiền cọc bỏ trốn!).'
         ]},
@@ -9146,7 +9564,7 @@ function drawMinimalHUD(locationName) {
     ctx.font = "bold 13.5px 'Chakra Petch', sans-serif";
     ctx.textAlign = "right";
     ctx.fillText(
-        `${wInfo.icon} N${playerStats.year}•Ng${playerStats.dayOfYear}/100 ${formatGameClock(playerStats.hour)}`,
+        `${wInfo.icon} ${getWeekdayShort()}•Ng${playerStats.dayOfYear}/100 ${formatGameClock(playerStats.hour)}`,
         canvas.width - 16,
         23,
         178
@@ -9159,14 +9577,20 @@ function drawMinimalHUD(locationName) {
     ctx.fillText("📖 Sổ tay [B]", 914, 59, 138);
 
     pOutlinedRect(ctx, 10, 40, 300, 28, "#ecd3ab");
+    // Thanh tiến độ điểm tiếng tăm (10 điểm = +1 Danh tiếng TP)
+    const repBarRatio = cityReputation >= 100 ? 1 : (cityReputationPoints / REP_POINTS_PER_LEVEL);
+    pRect(ctx, 13, 63, 294, 3, "rgba(73, 52, 55, 0.16)");
+    if (repBarRatio > 0) {
+        pRect(ctx, 13, 63, Math.round(294 * repBarRatio), 3, "#d48a1c");
+    }
     ctx.fillStyle = PAL.OUTLINE;
-    ctx.font = "bold 13.5px 'Chakra Petch', sans-serif";
+    ctx.font = "bold 13px 'Chakra Petch', sans-serif";
     ctx.fillText(
         isMobileHUD
-            ? `🏅 TP ${cityReputation}/100 · Chặng ${getNPCSchedulePhase() + 1}/4`
-            : `🏅 Danh tiếng ${cityReputation}/100 · Chặng ${getNPCSchedulePhase() + 1}/4 · Mục tiêu`,
+            ? `🏅 TP ${cityReputation}/100 (+${cityReputationPoints}/10) · Chặng ${getNPCSchedulePhase() + 1}/4`
+            : `🏅 Danh tiếng ${cityReputation}/100 (+${cityReputationPoints}/10đ) · Chặng ${getNPCSchedulePhase() + 1}/4`,
         160,
-        59,
+        58,
         288
     );
 
@@ -9723,6 +10147,13 @@ function drawStreetCustomersInWorld() {
                     ctx.fillStyle = "#7b241c";
                     ctx.font = "bold 9.5px 'Chakra Petch', sans-serif";
                     ctx.fillText("⭐ VIP", cust.x + 18, cust.y - 33 + bob);
+                    if (cust.state === 'waiting_order') {
+                        const maxW = cust.vipMaxWait || 2700;
+                        const remainRatio = Math.max(0, Math.min(1, 1 - (cust.vipWaitTimer || 0) / maxW));
+                        const barColor = remainRatio > 0.5 ? "#2ecc71" : remainRatio > 0.25 ? "#f39c12" : "#e74c3c";
+                        pRect(ctx, cust.x - 4, cust.y - 52 + bob, 44, 5, "#2b1d19");
+                        pRect(ctx, cust.x - 3, cust.y - 51 + bob, Math.round(42 * remainRatio), 3, barColor);
+                    }
                 }
             }
         }
@@ -9859,8 +10290,8 @@ function drawNPCSchedulePanel() {
     });
     ctx.textAlign = "left";
     ctx.fillStyle = PAL.OUTLINE;
-    ctx.font = "bold 14px 'Chakra Petch', sans-serif";
-    ctx.fillText(`Giai đoạn ${phase + 1}/4 · Ngày ${phase * 25 + 1}–${(phase + 1) * 25} · Hiện tại ${formatGameClock(playerStats.hour)}`, 54, 137);
+    ctx.font = "bold 13.5px 'Chakra Petch', sans-serif";
+    ctx.fillText(`📅 ${getWeekdayName()} · Ngày ${playerStats.dayOfYear}/100 (Giai đoạn ${phase + 1}/4) · ${formatGameClock(playerStats.hour)}`, 54, 137, 740);
     pOutlinedRect(ctx, 825, 84, 121, 34, '#c84b31');
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ffffff';
@@ -9872,16 +10303,33 @@ function drawNPCSchedulePanel() {
         const y = 157 + Math.floor(index / 5) * 38;
         pOutlinedRect(ctx, x, y, 171, 32, zone === scheduleZone ? "#f0b643" : "#fff3d6");
         ctx.fillStyle = PAL.OUTLINE;
+        ctx.textAlign = "left";
         ctx.fillText(GAME_CONFIG.ZONES[zone].name, x + 9, y + 21, 153);
     });
 
     npcRosters[scheduleZone].forEach((npc, index) => {
         const y = 238 + index * 46;
-        pOutlinedRect(ctx, 54, y, 892, 41, "#fff3d6");
-        ctx.fillStyle = PAL.OUTLINE;
-        ctx.fillText(npc.name, 66, y + 25, 215);
+        const absence = getNPCAbsenceInfo(npc);
+        pOutlinedRect(ctx, 54, y, 892, 41, absence ? "#ebe0d0" : "#fff3d6");
+        ctx.textAlign = "left";
+        ctx.fillStyle = absence ? "#7a6658" : PAL.OUTLINE;
+        ctx.font = "bold 13px 'Chakra Petch', sans-serif";
+        ctx.fillText(npc.name, 66, y + 18, 215);
+        const dayOffTag = getNPCDayOffShort(npc);
+        if (dayOffTag) {
+            ctx.font = "bold 11px 'Chakra Petch', sans-serif";
+            ctx.fillStyle = absence ? "#b03a2e" : "#7c5a44";
+            ctx.fillText(`Nghỉ tuần: ${dayOffTag}`, 66, y + 34, 215);
+        }
+        ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
+        if (absence) {
+            pRect(ctx, 290, y + 5, 646, 31, "#e0d0bc");
+            ctx.fillStyle = "#8b3a2b";
+            ctx.fillText(`💤 VẮNG MẶT (${absence.weekday}): ${absence.reason} — Hôm nay không gặp được`, 300, y + 25, 628);
+            return;
+        }
         const schedule = getNPCSchedule(scheduleZone, index);
-        const width = Math.min(214, 642 / schedule.length);
+        const width = Math.min(214, 642 / Math.max(1, schedule.length));
         schedule.forEach(({ start, end, zone, spot, shop }, slot) => {
             const x = 294 + slot * width;
             if (playerStats.hour >= start && playerStats.hour < end) {
@@ -9896,8 +10344,12 @@ function drawNPCSchedulePanel() {
         });
     });
 
-    ctx.fillText("Chọn khu nhà của NPC ở trên. Mỗi ô ghi khu đến và điểm hẹn trên vỉa hè.", 54, 534);
-    ctx.fillText("Ô vàng là điểm hẹn hiện tại. Đến gần nhân vật rồi nhấn [E] để trò chuyện hoặc mời nước.", 54, 557);
+    ctx.textAlign = "left";
+    ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
+    ctx.fillStyle = "#922b21";
+    ctx.fillText(`🔒 Quán đóng cửa hôm nay (${getWeekdayName()}): ${getClosedShopsSummary()}`, 54, 534, 892);
+    ctx.fillStyle = PAL.OUTLINE;
+    ctx.fillText("Ô vàng là điểm hẹn hiện tại · NPC có ngày nghỉ riêng sẽ vắng mặt hôm đó (trừ Sinh nhật, Lễ hội & Đám cưới).", 54, 557, 892);
 }
 
 function drawNPCSchedule() {
@@ -10077,8 +10529,11 @@ function handleMapModalClick(mx, my) {
                 activeVehicle = null;
                 ridingBicycle = false;
                 currentGameState = GAME_STATES.PLAYING_HOME;
-                player.x = 500;
-                player.y = 325;
+                if (window.GameInteriors) GameInteriors.enterHome('door');
+                else {
+                    player.x = 500;
+                    player.y = 325;
+                }
                 showToast("🏠 Đã về: Nhà riêng (Hẻm 54) - Lại gần giường nhấn [E] để đi ngủ");
             } else {
                 currentGameState = GAME_STATES.PLAYING_STREET;
@@ -10140,18 +10595,20 @@ function drawWallCalendar() {
     ctx.fillText(`Chặng ${chapterProgress.phase + 1}/4 · Mục tiêu: ${goal.title} (${goalProgress}/${goal.target})${chapterProgress.completed ? ' · Đã hoàn thành' : ''}`, 61, 132, 620);
     ctx.textAlign = "right";
     ctx.font = "bold 13px 'Chakra Petch', sans-serif";
-    ctx.fillText(`Danh tiếng thành phố: ${cityReputation}/100`, 935, 132);
+    ctx.fillText(`Danh tiếng TP: ${cityReputation}/100 (+${cityReputationPoints}/10đ)`, 935, 132);
     ctx.textAlign = "left";
 
     for (let index = 0; index < 25; index++) {
         const day = firstDay + index;
+        const absDay = (playerStats.year - 1) * GAME_CONFIG.TIME.DAYS_PER_YEAR + day;
         const { x, y } = calendarCell(index);
         const festival = yearFestivals.find((event) => event.day === day);
         const birthday = storyNPCs.find((npc) => npc.birthday === day);
         pOutlinedRect(ctx, x, y, 166, 61, day === selectedCalendarDay ? "#f7d794" : "#fff6e5");
         ctx.fillStyle = PAL.OUTLINE;
-        const dayLabel = day === playerStats.dayOfYear ? `${day} · Hôm nay` : String(day);
-        const playerBirthday = day === playerConfig.birthday ? " · 🎂 Bạn" : "";
+        const wdShort = getWeekdayShort(absDay);
+        const dayLabel = day === playerStats.dayOfYear ? `${day} (${wdShort}) · Nay` : `${day} · ${wdShort}`;
+        const playerBirthday = day === playerConfig.birthday ? " · 🎂" : "";
         ctx.fillText(dayLabel + playerBirthday, x + 8, y + 17, 150);
         ctx.fillStyle = PAL.SIGN_RED;
         if (festival) ctx.fillText(festival.name, x + 8, y + 35, 150);
@@ -10161,11 +10618,16 @@ function drawWallCalendar() {
 
     const festival = yearFestivals.find((event) => event.day === selectedCalendarDay);
     const birthday = storyNPCs.find((npc) => npc.birthday === selectedCalendarDay);
+    const selectedAbsoluteDay = (playerStats.year - 1) * GAME_CONFIG.TIME.DAYS_PER_YEAR + selectedCalendarDay;
     ctx.fillStyle = PAL.OUTLINE;
-    ctx.fillText(`Ngày ${selectedCalendarDay}`, 61, 505);
+    ctx.fillText(`Ngày ${selectedCalendarDay} (${getWeekdayName(selectedAbsoluteDay)})`, 61, 505);
+    ctx.fillStyle = "#922b21";
+    ctx.font = "bold 12px 'Chakra Petch', sans-serif";
+    ctx.fillText(`🔒 Quán đóng cửa: ${getClosedShopsSummary(selectedAbsoluteDay)}`, 235, 505, 700);
+    ctx.fillStyle = PAL.OUTLINE;
+    ctx.font = "bold 13px 'Chakra Petch', sans-serif";
     if (festival) ctx.fillText(`🎉 ${festival.name} · Công Viên · 09:00–21:00`, 61, 529);
     if (birthday) ctx.fillText(`🎂 Sinh nhật ${birthday.name} · Mời nước được gấp đôi điểm thân thiết`, 61, 553);
-    const selectedAbsoluteDay = (playerStats.year - 1) * GAME_CONFIG.TIME.DAYS_PER_YEAR + selectedCalendarDay;
     if (weddingDay === selectedAbsoluteDay) ctx.fillText("💍 Lễ cưới · Công Viên · 09:00–21:00", 480, 529);
     if (selectedCalendarDay === playerConfig.birthday) {
         ctx.fillText(`🎂 Sinh nhật của ${playerConfig.name}`, 61, 577);
@@ -10201,6 +10663,10 @@ function handleWallCalendarClick(x, y) {
 }
 
 function drawHome() {
+    if (window.GameInteriors) {
+        GameInteriors.drawHome();
+        return;
+    }
     ctx.drawImage(homeBgCanvas, 0, 0);
     const { x, y, w, h } = wallCalendar;
     pOutlinedRect(ctx, x, y, w, h, "#fff6e5");
@@ -10300,24 +10766,69 @@ function upgradeHomeFridge() {
     showToast(`❄️ Đã nâng cấp ${next.name}! Nguyên liệu giữ tươi thêm +${next.bonusDays} ngày.`, 240);
 }
 
+function upgradeHomeHouse() {
+    const next = HOUSE_UPGRADES[houseLevel + 1];
+    if (!next) {
+        showToast("🏛️ Căn nhà của bạn đã đạt cấp cao nhất (Tổ Ấm Hạnh Phúc)!");
+        return;
+    }
+    if (playerStats.money < next.price) {
+        GameAudio?.playError();
+        showToast(`⚠️ Cần ${moneyLabel(next.price)} để nâng cấp lên ${next.name}!`);
+        return;
+    }
+    playerStats.money -= next.price;
+    houseLevel = next.level;
+    syncHouseMaxEnergy(true);
+    addCityReputation(houseLevel === 1 ? 2 : 3);
+    GameAudio?.playUnlock();
+    addScreenPopup(110, 56, `-${next.price.toLocaleString('vi-VN')}đ`, "#e74c3c");
+    addScreenPopup(500, 140, `🏠 ĐÃ NÂNG CẤP: ${next.name.toUpperCase()}!`, "#f0b643");
+    showPCModal = false;
+    if (currentGameState === GAME_STATES.PLAYING_HOME && window.GameInteriors) {
+        GameInteriors.enterHome('center');
+    }
+    showToast(
+        houseLevel === 1
+            ? `🏡 Chúc mừng nâng cấp lên ${next.name}! Nhà 3 gian rộng rãi, mở khóa CẦU HÔN & CƯỚI VỢ/CHỒNG (+15⚡ Thể lực tối đa)!`
+            : `🏛️ Chúc mừng hoàn thiện ${next.name}! Mở thêm Ban Công Hoa Giấy & Tủ Cúp Khởi Nghiệp (+30⚡ Thể lực tối đa)!`,
+        320
+    );
+}
+
 function handlePCModalClick(mx, my) {
     if (mx >= 776 && mx <= 848 && my >= 96 && my <= 128) {
         showPCModal = false;
         GameAudio?.playModalClose();
         return;
     }
-    if (mx >= 170 && mx <= 490 && my >= 134 && my <= 170) {
-        pcModalTab = 'finance';
-        GameAudio?.playClick();
-        return;
+    if (my >= 134 && my <= 170) {
+        if (mx >= 170 && mx <= 382) {
+            pcModalTab = 'finance';
+            GameAudio?.playClick();
+            return;
+        }
+        if (mx >= 394 && mx <= 606) {
+            pcModalTab = 'fridge';
+            GameAudio?.playClick();
+            return;
+        }
+        if (mx >= 618 && mx <= 830) {
+            pcModalTab = 'house';
+            GameAudio?.playClick();
+            return;
+        }
     }
-    if (mx >= 510 && mx <= 830 && my >= 134 && my <= 170) {
-        pcModalTab = 'fridge';
-        GameAudio?.playClick();
+    if (pcModalTab === 'finance' && legacyReputationPending && mx >= 522 && mx <= 818 && my >= 262 && my <= 288) {
+        applyLegacyReputationRebalance();
         return;
     }
     if (pcModalTab === 'fridge' && mx >= 240 && mx <= 760 && my >= 452 && my <= 504) {
         upgradeHomeFridge();
+        return;
+    }
+    if (pcModalTab === 'house' && mx >= 220 && mx <= 780 && my >= 458 && my <= 516) {
+        upgradeHomeHouse();
         return;
     }
     if (mx < 140 || mx > 860 || my < 80 || my > 565) {
@@ -10334,9 +10845,9 @@ function drawPCModal() {
         y: 80,
         w: 720,
         h: 485,
-        title: "💻 MÁY TÍNH CHỦ QUÁN · SỔ KẾ TOÁN & KHO LẠNH",
+        title: "💻 MÁY TÍNH CHỦ QUÁN · SỔ SÁCH, KHO & NÂNG CẤP NHÀ",
         titleAlign: 'left',
-        titleSize: 16,
+        titleSize: 15.5,
         closeButton: false
     });
 
@@ -10346,13 +10857,15 @@ function drawPCModal() {
     ctx.font = "bold 12px 'Chakra Petch', sans-serif";
     ctx.fillText("Đóng [Q]", 812, 116);
 
-    // 2 Tab chuyển nhanh
-    pOutlinedRect(ctx, 170, 134, 320, 36, pcModalTab === 'finance' ? "#f0b643" : "#ecd3ab");
-    pOutlinedRect(ctx, 510, 134, 320, 36, pcModalTab === 'fridge' ? "#f0b643" : "#ecd3ab");
+    // 3 Tab chuyển nhanh
+    pOutlinedRect(ctx, 170, 134, 212, 36, pcModalTab === 'finance' ? "#f0b643" : "#ecd3ab");
+    pOutlinedRect(ctx, 394, 134, 212, 36, pcModalTab === 'fridge' ? "#f0b643" : "#ecd3ab");
+    pOutlinedRect(ctx, 618, 134, 212, 36, pcModalTab === 'house' ? "#f0b643" : "#ecd3ab");
     ctx.fillStyle = PAL.OUTLINE;
-    ctx.font = "bold 13.5px 'Chakra Petch', sans-serif";
-    ctx.fillText("1. 📊 Sổ Kế Toán & Chuỗi Quán", 330, 157);
-    ctx.fillText("2. ❄️ Kho Nguyên Liệu & Tủ Lạnh", 670, 157);
+    ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
+    ctx.fillText("1. 📊 Sổ Kế Toán", 276, 157);
+    ctx.fillText("2. ❄️ Kho & Tủ Lạnh", 500, 157);
+    ctx.fillText(houseLevel === 0 ? "3. 🏠 Nâng Nhà (💍)" : "3. 🏠 Nâng Cấp Nhà", 724, 157);
 
     if (pcModalTab === 'finance') {
         const wNext = getWeatherInfo(playerStats.tomorrowWeather);
@@ -10376,12 +10889,29 @@ function drawPCModal() {
         pOutlinedRect(ctx, 510, 182, 320, 112, "#e8f0ec");
         ctx.fillStyle = "#2b5c6b";
         ctx.font = "bold 13.5px 'Chakra Petch', sans-serif";
-        ctx.fillText("🏦 TÍN DỤNG & DANH TIẾNG", 526, 206);
+        ctx.fillText("🏦 TÍN DỤNG & DANH TIẾNG", 526, 204);
         ctx.fillStyle = PAL.OUTLINE;
-        ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
-        ctx.fillText(`• Danh tiếng TP: ${cityReputation}/100  |  Uy tín quán: ${customerReputation}/100`, 526, 230, 290);
-        ctx.fillText(bankDebt > 0 ? `• Nợ VietBank: ${moneyLabel(bankDebt)} (${moneyLabel(dailyLoanPayment)}/ngày)` : "• Nợ VietBank: Không nợ (Sạch)", 526, 252, 290);
-        ctx.fillText(`• Điểm tín dụng: ${creditScore}  |  Kỳ thuê tiếp: còn ${daysRent} ngày`, 526, 274, 290);
+        ctx.font = "bold 12px 'Chakra Petch', sans-serif";
+        ctx.fillText(`• Danh tiếng TP: ${cityReputation}/100 (+${cityReputationPoints}/10đ) · Quán: ${customerReputation}`, 526, 224, 292);
+        ctx.fillText(bankDebt > 0 ? `• Nợ VietBank: ${moneyLabel(bankDebt)} (${moneyLabel(dailyLoanPayment)}/ngày)` : `• Nợ VietBank: Sạch · Tín dụng: ${creditScore} · Thuê: ${daysRent}n`, 526, 244, 292);
+        if (legacyReputationPending) {
+            const targetRep = computeBalancedLegacyReputation();
+            pOutlinedRect(ctx, 522, 260, 296, 27, "#f0b643");
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#4a2511";
+            ctx.font = "bold 11.5px 'Chakra Petch', sans-serif";
+            ctx.fillText(`⚖️ Quy đổi Danh tiếng bản mới (${cityReputation} → ${targetRep})`, 670, 278, 286);
+            ctx.textAlign = "left";
+        } else {
+            ctx.fillStyle = consecutiveIdleDays >= 2 ? "#b03a2e" : "#4a5a52";
+            ctx.font = "11.5px 'Chakra Petch', sans-serif";
+            ctx.fillText(
+                consecutiveIdleDays >= 2
+                    ? `⚠️ Đã nghỉ bán ${consecutiveIdleDays} ngày liền (3 ngày sẽ bị trừ điểm!)`
+                    : "• 10 Điểm tiếng tăm = +1 Danh tiếng TP",
+                526, 270, 292
+            );
+        }
 
         // Danh sách chuỗi quán đang sở hữu
         pOutlinedRect(ctx, 170, 306, 660, 230, "#fffdf6");
@@ -10416,7 +10946,7 @@ function drawPCModal() {
                 ctx.fillText(`... và ${bizList.length - 5} mặt bằng khác`, 500, 528);
             }
         }
-    } else {
+    } else if (pcModalTab === 'fridge') {
         // Tab 2: Chi tiết lô nguyên liệu & Nâng cấp Tủ Lạnh
         const ingMeta = [
             { id: 'coffee', icon: '🫘', name: 'Hạt Cà Phê Rang Mộc' },
@@ -10471,6 +11001,77 @@ function drawPCModal() {
             ctx.fillStyle = "#1f4d2b";
             ctx.font = "bold 14px 'Chakra Petch', sans-serif";
             ctx.fillText("✅ Tủ lạnh đã đạt cấp tối đa (+2 ngày tươi)!", 500, 484);
+        }
+    } else {
+        // Tab 3: Nâng Cấp Nhà Hẻm 54 (Cấp 1 Phòng Trọ -> Cấp 2 Nhà Phố Mở Cưới -> Cấp 3 Tổ Ấm)
+        const curHouse = HOUSE_UPGRADES[houseLevel] || HOUSE_UPGRADES[0];
+        const nextHouse = HOUSE_UPGRADES[houseLevel + 1];
+
+        // Thẻ trạng thái nhà hiện tại
+        pOutlinedRect(ctx, 170, 182, 660, 102, "#f6ead1");
+        ctx.textAlign = "left";
+        ctx.fillStyle = "#8b3a2b";
+        ctx.font = "bold 15.5px 'Chakra Petch', sans-serif";
+        ctx.fillText(`🏠 HIỆN TẠI (CẤP ${houseLevel + 1}/3): ${curHouse.name}`, 188, 208, 624);
+        ctx.fillStyle = PAL.OUTLINE;
+        ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
+        ctx.fillText(`• Diện tích: ${curHouse.area}   |   Thể lực tối đa: ${playerStats.maxEnergy}⚡`, 188, 234, 624);
+        ctx.fillStyle = curHouse.canMarry ? "#1e6b3a" : "#b03a2e";
+        ctx.fillText(
+            curHouse.canMarry
+                ? "✅ Điều kiện cưới vợ/chồng: ĐÃ ĐỦ RỘNG (Có giường đôi & không gian sinh hoạt riêng!)"
+                : "🔒 Điều kiện cưới vợ/chồng: CHƯA ĐỦ RỘNG (Cần nâng cấp lên Nhà Phố Cấp 2 để cầu hôn & cưới!)",
+            188, 258, 624
+        );
+        ctx.fillStyle = "#5c4033";
+        ctx.font = "12px 'Chakra Petch', sans-serif";
+        ctx.fillText(curHouse.desc, 188, 276, 624);
+
+        // Lộ trình 3 cấp nhà
+        HOUSE_UPGRADES.forEach((h, idx) => {
+            const ry = 294 + idx * 50;
+            const owned = houseLevel >= idx;
+            const isNext = houseLevel + 1 === idx;
+            pOutlinedRect(ctx, 170, ry, 660, 44, owned ? "#d6ebd0" : isNext ? "#fff3d6" : "#efe5d1");
+            ctx.textAlign = "left";
+            ctx.fillStyle = PAL.OUTLINE;
+            ctx.font = "bold 13px 'Chakra Petch', sans-serif";
+            ctx.fillText(`Cấp ${idx + 1}: ${h.name} (${h.area})`, 186, ry + 19, 430);
+            ctx.font = "11.5px 'Chakra Petch', sans-serif";
+            ctx.fillStyle = "#5c4033";
+            const perk = idx === 0
+                ? "Phòng trọ khởi nghiệp 1 người ở · Chưa thể cưới vợ/chồng"
+                : idx === 1
+                    ? "Nhà 3 gian camera trượt · 💍 Mở khóa Cầu Hôn & Cưới · +15⚡ Max Energy · +2 Danh tiếng"
+                    : "Thêm Ban Công Hoa Giấy & Tủ Cúp · Giường Lụa Đỏ · +30⚡ Max Energy · +3 Danh tiếng";
+            ctx.fillText(perk, 186, ry + 37, 628);
+            ctx.textAlign = "right";
+            ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
+            ctx.fillStyle = owned ? "#1e6b3a" : "#8b3a2b";
+            ctx.fillText(owned ? "✓ Đã sở hữu" : moneyLabel(h.price), 816, ry + 20);
+        });
+
+        // Nút nâng cấp nhà
+        if (nextHouse) {
+            const canBuy = playerStats.money >= nextHouse.price;
+            pOutlinedRect(ctx, 220, 458, 560, 58, canBuy ? "#4f8a46" : "#95a5a6");
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "bold 15px 'Chakra Petch', sans-serif";
+            ctx.fillText(`⬆️ Nâng cấp lên ${nextHouse.name} — ${moneyLabel(nextHouse.price)}`, 500, 484, 540);
+            ctx.font = "12px 'Chakra Petch', sans-serif";
+            ctx.fillText(
+                canBuy
+                    ? "Bấm để thi công mở rộng nhà ngay lập tức!"
+                    : `Cần thêm ${moneyLabel(nextHouse.price - playerStats.money)} nữa để nâng cấp.`,
+                500, 505, 540
+            );
+        } else {
+            pOutlinedRect(ctx, 240, 464, 520, 46, "#aaca8c");
+            ctx.textAlign = "center";
+            ctx.fillStyle = "#1f4d2b";
+            ctx.font = "bold 14.5px 'Chakra Petch', sans-serif";
+            ctx.fillText("🏛️ Tổ Ấm Hạnh Phúc của bạn đã đạt cấp tối đa (Cấp 3/3)!", 500, 492);
         }
     }
 }
@@ -11660,6 +12261,11 @@ function exportSaveData() {
         playerPos: { x: Math.round(player.x), y: Math.round(player.y), dir: player.dir },
         coffeeCart: { ...coffeeCart },
         cityReputation,
+        cityReputationPoints,
+        reputationBalanceVersion,
+        legacyReputationPending,
+        consecutiveIdleDays,
+        lastVipSpawnDay,
         chapterProgress: { ...chapterProgress },
         customerReputation,
         bankDebt,
@@ -11684,6 +12290,7 @@ function exportSaveData() {
         briefedEventDay,
         birthdayCelebratedYear,
         fridgeLevel,
+        houseLevel,
         totalCupsSold,
         totalRevenueEarned,
         unlockedRecipes: Array.from(unlockedRecipes),
@@ -11737,6 +12344,12 @@ function applySaveData(data) {
     if (data.dailyReport) Object.assign(dailyReport, data.dailyReport);
     if (data.coffeeCart) Object.assign(coffeeCart, data.coffeeCart);
     if (typeof data.cityReputation === 'number') cityReputation = data.cityReputation;
+    cityReputationPoints = typeof data.cityReputationPoints === 'number'
+        ? Math.max(0, Math.min(REP_POINTS_PER_LEVEL - 1, Math.round(data.cityReputationPoints)))
+        : 0;
+    reputationBalanceVersion = Number(data.reputationBalanceVersion) || 1;
+    consecutiveIdleDays = Math.max(0, Number(data.consecutiveIdleDays) || 0);
+    lastVipSpawnDay = typeof data.lastVipSpawnDay === 'number' ? data.lastVipSpawnDay : -10;
     if (data.chapterProgress) Object.assign(chapterProgress, data.chapterProgress);
     if (typeof data.customerReputation === 'number') customerReputation = data.customerReputation;
     if (typeof data.bankDebt === 'number') bankDebt = data.bankDebt;
@@ -11813,6 +12426,10 @@ function applySaveData(data) {
     birthdayCelebratedYear = Number(data.birthdayCelebratedYear) || 0;
     pendingBirthdayBriefing = null;
     fridgeLevel = Math.max(0, Math.min(FRIDGE_UPGRADES.length - 1, Number(data.fridgeLevel) || 0));
+    houseLevel = typeof data.houseLevel === 'number'
+        ? Math.max(0, Math.min(HOUSE_UPGRADES.length - 1, data.houseLevel))
+        : ((spouse || engagedNPC) ? 1 : 0);
+    syncHouseMaxEnergy(false);
     totalCupsSold = Math.max(0, Number(data.totalCupsSold) || 0);
     totalRevenueEarned = Math.max(0, Number(data.totalRevenueEarned) || 0);
     unlockedRecipes.clear();
@@ -11861,6 +12478,18 @@ function applySaveData(data) {
     faintedInHospital = false;
     sleepForcedByMidnight = false;
 
+    if (typeof data.legacyReputationPending === 'boolean') {
+        legacyReputationPending = data.legacyReputationPending;
+    } else if (reputationBalanceVersion < REPUTATION_BALANCE_VERSION) {
+        const balancedEst = computeBalancedLegacyReputation();
+        legacyReputationPending = cityReputation > balancedEst + 2;
+        if (!legacyReputationPending) {
+            reputationBalanceVersion = REPUTATION_BALANCE_VERSION;
+        }
+    } else {
+        legacyReputationPending = false;
+    }
+
     currentZone = data.currentZone || 'HOME_STREET';
     if (data.playerPos) {
         player.x = data.playerPos.x ?? 301;
@@ -11870,8 +12499,14 @@ function applySaveData(data) {
     indoorShop = null;
     closeAllModals();
     currentGameState = data.inHome ? GAME_STATES.PLAYING_HOME : GAME_STATES.PLAYING_STREET;
+    if (data.inHome && window.GameInteriors) GameInteriors.ensureValidHomePosition();
     updateCamera(true);
-    showToast(`☁️ Đã tải dữ liệu của ${playerConfig.name} (Ngày ${playerStats.dayOfYear}/100)!`);
+    showToast(
+        legacyReputationPending
+            ? `☁️ Đã tải ${playerConfig.name} (Ngày ${playerStats.dayOfYear}/100)! Danh tiếng cũ (${cityReputation}/100) được giữ nguyên — bạn có thể bấm Quy đổi bản mới trong 💻 Máy Tính nếu muốn.`
+            : `☁️ Đã tải dữ liệu của ${playerConfig.name} (Ngày ${playerStats.dayOfYear}/100)!`,
+        legacyReputationPending ? 360 : 240
+    );
     return true;
 }
 
@@ -12292,6 +12927,12 @@ let updateMobileControlsUI = () => {};
                 FRIDGE: '❄️ Tủ lạnh',
                 CALENDAR: '📅 Lịch',
                 TV: '📺 Xem TV',
+                WARDROBE: '👗 Tủ đồ',
+                HOME_PROP: '🔍 Xem',
+                TAILOR_MIRROR: '🪞 Soi gương',
+                SHOP_COUNTER: '🧵 Quầy may',
+                SHOP_PROP: '🔍 Xem',
+                SHOP_EXIT: '🚪 Ra ngoài',
                 HOME_EXIT: '🚪 Ra phố',
                 SHOP_ENTRY: '🚪 Vào quán',
                 BREW_SPOT: '☕ Pha chế',
