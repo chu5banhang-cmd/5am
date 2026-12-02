@@ -700,6 +700,50 @@
                 this._tone(330, 0.12, 'triangle', 0.15, 0, 260);
             }
         }
+
+        playOpeningCue() {
+            // Âm báo nhẹ khi bắt đầu cảnh khai trương
+            const notes = [523.25, 659.25, 783.99];
+            notes.forEach((n, i) => this._tone(n, 0.22, 'sine', 0.14, i * 0.1));
+        }
+
+        playRibbonCut() {
+            // Tiếng kéo cắt băng khánh thành "tách!" sắc gọn
+            this._noiseBurst(0.055, 3600, 'highpass', 0.24, 0);
+            this._tone(2450, 0.045, 'triangle', 0.15, 0.005, 1650);
+            this._noiseBurst(0.06, 2600, 'bandpass', 0.18, 0.05);
+            this._tone(1820, 0.055, 'sine', 0.12, 0.055, 1180);
+        }
+
+        playGrandOpeningCelebration() {
+            // Pháo giấy bung + vỗ tay rộn ràng + đoạn nhạc ngắn mừng khai trương
+            this._noiseBurst(0.11, 1400, 'bandpass', 0.26, 0);
+            this._tone(190, 0.12, 'sine', 0.22, 0, 72);
+            this._noiseBurst(0.09, 1900, 'bandpass', 0.2, 0.11);
+
+            // Tiếng vỗ tay nhịp rộn ràng của hàng xóm
+            const clapOffsets = [0.18, 0.31, 0.44, 0.57, 0.72, 0.86, 1.02, 1.18, 1.36, 1.54];
+            clapOffsets.forEach((offset, idx) => {
+                const freq = 1150 + (idx % 3) * 260;
+                const vol = 0.09 + (idx % 2) * 0.035;
+                this._noiseBurst(0.055, freq, 'bandpass', vol, offset);
+            });
+
+            // Khúc fanfare khai trương tươi vui (C5 - D5 - E5 - G5 - A5 - C6)
+            const melody = [
+                { f: 523.25, t: 0.08, d: 0.14, v: 0.17 },
+                { f: 659.25, t: 0.21, d: 0.14, v: 0.18 },
+                { f: 783.99, t: 0.34, d: 0.14, v: 0.19 },
+                { f: 1046.50, t: 0.48, d: 0.24, v: 0.22 },
+                { f: 880.00, t: 0.74, d: 0.14, v: 0.17 },
+                { f: 783.99, t: 0.88, d: 0.14, v: 0.17 },
+                { f: 1046.50, t: 1.04, d: 0.42, v: 0.23 }
+            ];
+            melody.forEach((m) => {
+                this._tone(m.f, m.d, 'triangle', m.v, m.t);
+                this._tone(m.f * 0.5, m.d, 'sine', m.v * 0.42, m.t);
+            });
+        }
     }
 
     window.GameAudio = new GameAudioEngine();

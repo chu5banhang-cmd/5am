@@ -70,6 +70,7 @@ const terminalBuses = [
 ];
 let showBusRoutes = false;
 let busScene = null;
+let grandOpeningScene = null;
 
 let showSettingsModal = false;
 let showHandbookModal = false;
@@ -1092,11 +1093,11 @@ let keys = {
 };
 
 function isAnyModalOpen() {
-    return !!(showBusRoutes || busScene || showYearSummaryModal || yearTwo.showTrailer || showTVModal || showPCModal || showHandbookModal || showDeliveryModal || showManagementModal || showBankModal || showGarage || showShopMenu || showFestivalPanel || showWallCalendar || showNPCSchedule || showMapModal || selectedRentalModal || showMarketModal || showBrewModal || showSleepSummaryModal || activeDialogueNPC || window.GameInteriors?.isWardrobeOpen());
+    return !!(showBusRoutes || busScene || grandOpeningScene || showYearSummaryModal || yearTwo.showTrailer || showTVModal || showPCModal || showHandbookModal || showDeliveryModal || showManagementModal || showBankModal || showGarage || showShopMenu || showFestivalPanel || showWallCalendar || showNPCSchedule || showMapModal || selectedRentalModal || showMarketModal || showBrewModal || showSleepSummaryModal || activeDialogueNPC || window.GameInteriors?.isWardrobeOpen());
 }
 
 function isTimePausedModalOpen() {
-    return !!(showBusRoutes || busScene || showYearSummaryModal || yearTwo.showTrailer || showTVModal || showPCModal || showHandbookModal || showDeliveryModal || showManagementModal || showBankModal || showGarage || showShopMenu || showFestivalPanel || showWallCalendar || showNPCSchedule || showMapModal || selectedRentalModal || showMarketModal || showSleepSummaryModal || activeDialogueNPC || window.GameInteriors?.isWardrobeOpen());
+    return !!(showBusRoutes || busScene || grandOpeningScene || showYearSummaryModal || yearTwo.showTrailer || showTVModal || showPCModal || showHandbookModal || showDeliveryModal || showManagementModal || showBankModal || showGarage || showShopMenu || showFestivalPanel || showWallCalendar || showNPCSchedule || showMapModal || selectedRentalModal || showMarketModal || showSleepSummaryModal || activeDialogueNPC || window.GameInteriors?.isWardrobeOpen());
 }
 
 function closeAllModals() {
@@ -1150,6 +1151,18 @@ window.addEventListener('keydown', function (e) {
     if ((document.activeElement === nameInput || document.activeElement === birthdayInput || !document.getElementById('authModal')?.hidden)) return;
     const low = e.key.toLowerCase();
     if (busScene) return;
+    if (grandOpeningScene) {
+        if (!e.repeat) {
+            if (low === 'escape' || low === 'q') {
+                GameAudio?.playClick();
+                finishGrandOpeningScene(true);
+            } else if (e.key === 'Enter' || e.key === ' ' || low === 'e') {
+                e.preventDefault();
+                advanceGrandOpeningScene();
+            }
+        }
+        return;
+    }
     if (showBusRoutes) {
         if (low === 'q' || low === 'escape') showBusRoutes = false;
         if (!e.repeat && /^[1-3]$/.test(low)) departByBus(busRoutes[Number(low) - 1]);
@@ -6775,8 +6788,18 @@ function completeBusinessRental(rental, type, partner) {
         checkRecipeUnlockQuests();
     }
     closeAllModals();
-    showToast(partner ? "Đã cọc. Kiểm tra kết quả hùn vốn vào sáng mai." :
-        "Đã mở " + type.name + " tại " + rental.name + ".");
+    if (!partner) {
+        startGrandOpeningCutscene({
+            rental,
+            zone: currentZone,
+            type,
+            partnerNpc: null,
+            shopNumber: Object.keys(rentedProperties).length,
+            fromHome: false
+        });
+    } else {
+        showToast("Đã cọc. Kiểm tra kết quả hùn vốn vào sáng mai.");
+    }
 }
 
 function settleBusinesses() {
@@ -6810,7 +6833,14 @@ function settleBusinesses() {
             business.opensDay = playerStats.day + 1;
             addCityReputation(2);
             recordChapterAction('rental');
-            news.push(`Đã mở ${business.type.name} cùng ${partner.npc.name}.`);
+            pendingOpeningEvents.push({
+                rentalId: id,
+                zone: business.zone,
+                typeId: business.type.id,
+                partnerNpcId: partner.npc?.id || null,
+                shopNumber: Object.keys(rentedProperties).length
+            });
+            news.push(`🎊 Đã chốt mở ${business.type.name} cùng ${partner.npc.name}! Ra cửa nhà để đi khai trương.`);
             continue;
         }
 
@@ -7463,6 +7493,15 @@ canvas.addEventListener('click', function (event) {
     const mobileTouchUI = document.body.classList.contains('is-mobile');
 
     if (busScene) return;
+    if (grandOpeningScene) {
+        if (mouseX >= 785 && mouseX <= 980 && mouseY >= 18 && mouseY <= 60) {
+            GameAudio?.playClick();
+            finishGrandOpeningScene(true);
+        } else {
+            advanceGrandOpeningScene();
+        }
+        return;
+    }
     if (showYearSummaryModal) {
         showYearSummaryModal = false;
         yearTwo.showTrailer = true;
@@ -8055,6 +8094,7 @@ let briefedEventDay = 0;
 let birthdayCelebratedYear = 0;
 let pendingBirthdayBriefing = null;
 let pendingScamReports = [];
+let pendingOpeningEvents = [];
 
 function grantPlayerBirthdayRewards() {
     if (playerStats.dayOfYear !== playerConfig.birthday || birthdayCelebratedYear === playerStats.year) {
@@ -8146,7 +8186,929 @@ function leaveHome() {
     nearbyInteractable = null;
     GameAudio?.playDoor();
     completeTutorialStep(0);
+    if (pendingOpeningEvents.length > 0) {
+        startNextPendingOpening();
+        return;
+    }
     triggerStreetBriefingIfNeeded();
+}
+
+// ============================================================================
+// CẢNH CẮT BĂNG KHAI TRƯƠNG CỬA HÀNG MỚI (IN-ENGINE CUTSCENE)
+// ============================================================================
+function buildNpcSpriteConfig(npc) {
+    if (!npc) {
+        return {
+            genderIndex: 0,
+            outfitIndex: 0,
+            outfits: [{ color: '#526d56', shadow: '#3b4e3d', shorts: '#34333c' }],
+            accessoryIndex: 0,
+            accessories: [{ type: 'cap' }]
+        };
+    }
+    return {
+        genderIndex: npc.genderIndex || 0,
+        look: npc.look,
+        outfitIndex: 0,
+        outfits: [{
+            color: npc.shirt || '#526d56',
+            shadow: npc.shadow || '#3b4e3d',
+            shorts: npc.shorts || '#34333c'
+        }],
+        accessoryIndex: 0,
+        accessories: [{ type: npc.accessory || 'none' }]
+    };
+}
+
+function getGrandOpeningZoneShortName(zoneId) {
+    const raw = GAME_CONFIG.ZONES[zoneId]?.name || 'khu phố';
+    return raw.split('·')[0].trim() || raw;
+}
+
+function getGrandOpeningCrowd(zoneId, excludeIds, isSouthSide, doorX, doorY) {
+    const members = [];
+    const usedIds = new Set(excludeIds);
+
+    if (spouse && !usedIds.has(spouse.id)) {
+        usedIds.add(spouse.id);
+        members.push({
+            id: spouse.id,
+            name: spouse.name,
+            cfg: buildNpcSpriteConfig(spouse),
+            isSpouse: true,
+            cheerText: 'Chúc mừng mình!'
+        });
+    }
+
+    const zoneResidents = storyNPCs.filter((n) => n.zone === zoneId && !usedIds.has(n.id));
+    for (const npc of zoneResidents) {
+        if (members.length >= 5) break;
+        usedIds.add(npc.id);
+        members.push({
+            id: npc.id,
+            name: npc.name,
+            cfg: buildNpcSpriteConfig(npc),
+            isSpouse: false,
+            cheerText: members.length % 2 === 0 ? 'Khai trương hồng phát!' : 'Chúc mừng!'
+        });
+    }
+
+    const fallbackNeighbors = [
+        { name: 'Cô Ba hàng xóm', genderIndex: 1, shirt: '#c87158', shadow: '#8c4c39', shorts: '#3c3438', accessory: 'none', cheerText: 'Đông khách nha!' },
+        { name: 'Chú Bảy', genderIndex: 0, shirt: '#5b7c8d', shadow: '#3f5764', shorts: '#2f323a', accessory: 'cap', cheerText: 'Làm ăn phát đạt!' },
+        { name: 'Chị Hoa', genderIndex: 1, shirt: '#8f6aa8', shadow: '#654978', shorts: '#36333d', accessory: 'none', cheerText: 'Chúc mừng!' },
+        { name: 'Anh Minh', genderIndex: 0, shirt: '#6a8e58', shadow: '#4a643d', shorts: '#34333c', accessory: 'none', cheerText: 'Tuyệt vời quá!' }
+    ];
+    let fbIdx = 0;
+    while (members.length < 4 && fbIdx < fallbackNeighbors.length) {
+        const fb = fallbackNeighbors[fbIdx++];
+        members.push({
+            id: 'opening_guest_' + fbIdx,
+            name: fb.name,
+            cfg: buildNpcSpriteConfig(fb),
+            isSpouse: false,
+            cheerText: fb.cheerText
+        });
+    }
+
+    // Chừa trống lối đi ở giữa cho Chú Tư Thành bước tới trước mặt chủ quán
+    const slotOffsets = isSouthSide
+        ? [
+            { dx: -116, dy: -82 },
+            { dx: 82, dy: -82 },
+            { dx: -68, dy: -102 },
+            { dx: 128, dy: -98 },
+            { dx: -156, dy: -96 }
+        ]
+        : [
+            { dx: -116, dy: 58 },
+            { dx: 82, dy: 58 },
+            { dx: -68, dy: 82 },
+            { dx: 128, dy: 78 },
+            { dx: -156, dy: 76 }
+        ];
+
+    return members.slice(0, slotOffsets.length).map((m, idx) => ({
+        ...m,
+        x: doorX + slotOffsets[idx].dx,
+        y: doorY + slotOffsets[idx].dy,
+        dir: isSouthSide ? 'down' : 'up',
+        hopSeed: idx * 1.37
+    }));
+}
+
+function buildGrandOpeningDialogues(rental, type, zoneId, partnerNpc, shopNumber) {
+    const zoneShort = getGrandOpeningZoneShortName(zoneId);
+    const pName = playerConfig.name;
+    const isFirst = shopNumber <= 1;
+
+    const partnerLines = partnerNpc
+        ? [
+            `Chào ${pName}! Giấy tờ và mặt bằng ${rental.name} đã hoàn tất hết rồi!`,
+            `Chú Tư Thành với bà con ${zoneShort} đang đợi sẵn ngoài đó. Mình qua cắt băng khai trương ${type.name} ngay thôi!`
+        ]
+        : [];
+
+    let chuTuLines;
+    if (partnerNpc) {
+        chuTuLines = isFirst
+            ? [
+                `Chúc mừng ${pName} và ${partnerNpc.name}! Hai đứa bắt tay hùn vốn mở ${type.name} đầu tiên tại ${rental.name} nhìn xứng đôi làm ăn quá!`,
+                `Chú đại diện bà con chúc hai đứa đồng lòng thuận ý, khai trương hồng phát, khách tới là ghiền liền!`
+            ]
+            : [
+                `Chúc mừng ${pName} và ${partnerNpc.name}! Mở tới chi nhánh thứ ${shopNumber} tại ${rental.name} rồi, chú nghe mà mừng lây!`,
+                `Chúc hai đứa hùn vốn bền lâu, ${type.name} ở ${zoneShort} ngày càng đông khách và vang danh khắp phố nghen!`
+            ];
+    } else {
+        chuTuLines = isFirst
+            ? [
+                `Chúc mừng cháu ${pName}! Từ chiếc xe cà phê nhỏ đầu Hẻm 54 mà nay cháu đã mở được ${type.name} đàng hoàng tại ${rental.name} rồi!`,
+                `Chú đại diện bà con chúc quán cháu khai trương hồng phát, khách ra vào nườm nượp mỗi ngày nghen!`
+            ]
+            : [
+                `Giỏi lắm cháu ${pName}! Chú nghe tin cháu mở thêm chi nhánh thứ ${shopNumber} ở ${zoneShort} là chạy qua chúc mừng liền!`,
+                `Chúc ${type.name} tại ${rental.name} buôn may bán đắt, giữ vững cái tâm của người làm nghề từ Hẻm 54 nhé!`
+            ];
+    }
+
+    return { partnerLines, chuTuLines };
+}
+
+function startGrandOpeningCutscene({ rental, zone, type, partnerNpc = null, shopNumber = 1, fromHome = false }) {
+    if (!rental || !type) return;
+    closeAllModals();
+    resetAllMovementKeys();
+    indoorShop = null;
+    activeVehicle = null;
+    ridingBicycle = false;
+    currentGameState = GAME_STATES.PLAYING_STREET;
+
+    const isSouthSide = rental.doorY < rental.y;
+    const chuTuNpc = storyNPCs.find((n) => n.id === 'chu_tu') || null;
+    const excludeIds = new Set(['chu_tu']);
+    if (partnerNpc?.id) excludeIds.add(partnerNpc.id);
+
+    const crowd = getGrandOpeningCrowd(zone, excludeIds, isSouthSide, rental.doorX, rental.doorY);
+    const { partnerLines, chuTuLines } = buildGrandOpeningDialogues(rental, type, zone, partnerNpc, shopNumber);
+
+    const ribbonY = isSouthSide ? rental.doorY - 38 : rental.doorY + 18;
+    const stageY = isSouthSide ? rental.doorY - 24 : rental.doorY - 12;
+    const playerStageX = partnerNpc ? rental.doorX - 40 : rental.doorX - 18;
+    const partnerStageX = rental.doorX + 4;
+    const chuTuTargetY = isSouthSide ? rental.doorY - 76 : rental.doorY + 54;
+    const chuTuStartX = Math.max(80, rental.doorX - 245);
+    const chuTuTargetX = rental.doorX - 18;
+
+    const startWithPartnerAtHome = Boolean(partnerNpc && fromHome);
+    if (startWithPartnerAtHome) {
+        currentZone = 'HOME_STREET';
+        player.x = 928;
+        player.y = 448;
+        player.dir = 'down';
+        updateCamera(true);
+    } else {
+        currentZone = zone;
+        player.x = playerStageX;
+        player.y = stageY;
+        player.dir = isSouthSide ? 'up' : 'down';
+        updateCamera(true);
+        GameAudio?.playOpeningCue();
+    }
+
+    grandOpeningScene = {
+        rental,
+        zone,
+        type,
+        partnerNpc,
+        partnerCfg: partnerNpc ? buildNpcSpriteConfig(partnerNpc) : null,
+        chuTuNpc,
+        chuTuCfg: buildNpcSpriteConfig(chuTuNpc),
+        crowd,
+        shopNumber,
+        fromHome,
+        isSouthSide,
+        ribbonY,
+        stageY,
+        playerStageX,
+        partnerStageX,
+        chuTuStartX,
+        chuTuTargetX,
+        chuTuTargetY,
+        partnerLines,
+        chuTuLines,
+        phase: startWithPartnerAtHome ? 'partner_arrive' : 'ceremony_intro',
+        phaseTime: 0,
+        totalTime: 0,
+        lineIndex: 0,
+        ribbonCutProgress: 0,
+        snipPlayed: false,
+        celebrationPlayed: false,
+        switchedZoneInFade: false,
+        confetti: [],
+        camX: startWithPartnerAtHome ? 945 : rental.doorX,
+        camY: startWithPartnerAtHome ? 472 : (isSouthSide ? rental.doorY - 22 : rental.doorY + 24),
+        zoom: startWithPartnerAtHome ? 1.15 : 1.12,
+        letterbox: 0
+    };
+}
+
+function startNextPendingOpening() {
+    while (pendingOpeningEvents.length > 0) {
+        const evt = pendingOpeningEvents.shift();
+        const allRentals = Object.values(GAME_CONFIG.RENTALS).flat();
+        const rental = allRentals.find((r) => r.id === evt.rentalId);
+        if (!rental) continue;
+        const type = businessTypes.find((t) => t.id === evt.typeId) || businessTypes[0];
+        const partnerNpc = evt.partnerNpcId ? (storyNPCs.find((n) => n.id === evt.partnerNpcId) || null) : null;
+        startGrandOpeningCutscene({
+            rental,
+            zone: evt.zone || 'HOME_STREET',
+            type,
+            partnerNpc,
+            shopNumber: evt.shopNumber || Object.keys(rentedProperties).length,
+            fromHome: true
+        });
+        return true;
+    }
+    return false;
+}
+
+function spawnGrandOpeningConfetti(scene) {
+    const colors = ['#e74c3c', '#f0b643', '#2ecc71', '#3498db', '#ff7eb6', '#fff3d6', '#ff9f43'];
+    const cx = scene.rental.doorX;
+    const cy = scene.ribbonY;
+    for (let i = 0; i < 78; i++) {
+        const originOffset = (i % 3 === 0) ? -74 : (i % 3 === 1 ? 74 : 0);
+        const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.45;
+        const speed = 115 + Math.random() * 195;
+        scene.confetti.push({
+            x: cx + originOffset + (Math.random() - 0.5) * 26,
+            y: cy + (Math.random() - 0.5) * 10,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 40,
+            w: 4 + Math.floor(Math.random() * 4),
+            h: 3 + Math.floor(Math.random() * 3),
+            color: colors[i % colors.length],
+            rot: Math.random() * Math.PI * 2,
+            vrot: (Math.random() - 0.5) * 9,
+            swaySeed: Math.random() * Math.PI * 2,
+            alpha: 1
+        });
+    }
+}
+
+function setGrandOpeningPhase(scene, nextPhase) {
+    scene.phase = nextPhase;
+    scene.phaseTime = 0;
+    if (nextPhase === 'partner_talk') {
+        scene.lineIndex = 0;
+        GameAudio?.playDialogue(true);
+    } else if (nextPhase === 'ceremony_intro') {
+        if (currentZone !== scene.zone) {
+            currentZone = scene.zone;
+        }
+        scene.camX = scene.rental.doorX;
+        scene.camY = scene.isSouthSide ? scene.rental.doorY - 22 : scene.rental.doorY + 24;
+    } else if (nextPhase === 'ribbon_cut') {
+        if (!scene.snipPlayed) {
+            scene.snipPlayed = true;
+            GameAudio?.playRibbonCut();
+        }
+    } else if (nextPhase === 'chu_tu_talk') {
+        scene.lineIndex = 0;
+        GameAudio?.playDialogue(true);
+    }
+}
+
+function advanceGrandOpeningScene() {
+    const s = grandOpeningScene;
+    if (!s) return;
+    if (s.phase === 'partner_arrive') {
+        setGrandOpeningPhase(s, 'partner_talk');
+    } else if (s.phase === 'partner_talk') {
+        if (s.lineIndex + 1 < s.partnerLines.length) {
+            s.lineIndex++;
+            s.phaseTime = 0;
+            GameAudio?.playDialogue(false);
+        } else {
+            setGrandOpeningPhase(s, 'transition_to_shop');
+        }
+    } else if (s.phase === 'transition_to_shop') {
+        if (!s.switchedZoneInFade) {
+            s.switchedZoneInFade = true;
+            currentZone = s.zone;
+            GameAudio?.playOpeningCue();
+        }
+        setGrandOpeningPhase(s, 'ceremony_intro');
+    } else if (s.phase === 'ceremony_intro') {
+        setGrandOpeningPhase(s, 'ribbon_cut');
+    } else if (s.phase === 'ribbon_cut') {
+        if (!s.celebrationPlayed) {
+            s.celebrationPlayed = true;
+            s.ribbonCutProgress = 1;
+            spawnGrandOpeningConfetti(s);
+            GameAudio?.playGrandOpeningCelebration();
+        }
+        setGrandOpeningPhase(s, 'chu_tu_walk');
+    } else if (s.phase === 'chu_tu_walk') {
+        setGrandOpeningPhase(s, 'chu_tu_talk');
+    } else if (s.phase === 'chu_tu_talk') {
+        if (s.lineIndex + 1 < s.chuTuLines.length) {
+            s.lineIndex++;
+            s.phaseTime = 0;
+            GameAudio?.playDialogue(false);
+        } else {
+            setGrandOpeningPhase(s, 'outro');
+        }
+    } else if (s.phase === 'outro') {
+        finishGrandOpeningScene(false);
+    }
+}
+
+function finishGrandOpeningScene(skipped = false) {
+    const s = grandOpeningScene;
+    if (!s) return;
+    grandOpeningScene = null;
+    resetAllMovementKeys();
+
+    currentGameState = GAME_STATES.PLAYING_STREET;
+    indoorShop = null;
+    currentZone = s.zone;
+    player.x = s.rental.doorX - 18;
+    player.y = s.isSouthSide ? s.rental.doorY - 26 : s.rental.doorY + 14;
+    player.dir = s.isSouthSide ? 'up' : 'down';
+    player.isMoving = false;
+    updateCamera(true);
+
+    showToast(
+        s.partnerNpc
+            ? `🎊 Khai trương ${s.type.name} cùng ${s.partnerNpc.name} tại ${s.rental.name}!`
+            : `🎊 Chúc mừng khai trương ${s.type.name} tại ${s.rental.name}!`,
+        210
+    );
+
+    if (pendingOpeningEvents.length > 0) {
+        startNextPendingOpening();
+        return;
+    }
+    if (s.fromHome) {
+        triggerStreetBriefingIfNeeded();
+    }
+}
+
+function updateGrandOpeningScene(dtSec) {
+    const s = grandOpeningScene;
+    if (!s) return;
+    s.phaseTime += dtSec;
+    s.totalTime += dtSec;
+
+    // Cập nhật hạt pháo giấy
+    for (let i = s.confetti.length - 1; i >= 0; i--) {
+        const p = s.confetti[i];
+        p.vy += 245 * dtSec;
+        p.vx *= Math.pow(0.985, dtSec * 60);
+        p.x += (p.vx + Math.sin(s.totalTime * 5 + p.swaySeed) * 24) * dtSec;
+        p.y += p.vy * dtSec;
+        p.rot += p.vrot * dtSec;
+        if (p.y > s.ribbonY + 170) p.alpha -= dtSec * 1.4;
+        if (p.alpha <= 0) s.confetti.splice(i, 1);
+    }
+
+    if (s.phase === 'outro') {
+        const k = Math.min(1, s.phaseTime / 0.6);
+        s.letterbox = Math.max(0, 1 - k);
+        s.zoom = 1.26 - 0.26 * k;
+        if (s.phaseTime >= 0.6) finishGrandOpeningScene(false);
+        return;
+    }
+
+    s.letterbox = Math.min(1, s.letterbox + dtSec * 3.2);
+
+    if (s.phase === 'partner_arrive') {
+        s.zoom = 1.15 + 0.08 * Math.min(1, s.phaseTime / 1.0);
+        if (s.phaseTime >= 1.05) setGrandOpeningPhase(s, 'partner_talk');
+    } else if (s.phase === 'partner_talk') {
+        s.zoom = 1.23;
+        if (s.phaseTime >= 3.6) {
+            if (s.lineIndex + 1 < s.partnerLines.length) {
+                s.lineIndex++;
+                s.phaseTime = 0;
+                GameAudio?.playDialogue(false);
+            } else {
+                setGrandOpeningPhase(s, 'transition_to_shop');
+            }
+        }
+    } else if (s.phase === 'transition_to_shop') {
+        if (s.phaseTime >= 0.45 && !s.switchedZoneInFade) {
+            s.switchedZoneInFade = true;
+            currentZone = s.zone;
+            s.camX = s.rental.doorX;
+            s.camY = s.isSouthSide ? s.rental.doorY - 22 : s.rental.doorY + 24;
+            s.zoom = 1.14;
+            GameAudio?.playOpeningCue();
+        }
+        if (s.phaseTime >= 0.9) setGrandOpeningPhase(s, 'ceremony_intro');
+    } else if (s.phase === 'ceremony_intro') {
+        const t = Math.min(1, s.phaseTime / 1.85);
+        s.zoom = 1.14 + 0.14 * (1 - Math.pow(1 - t, 2));
+        if (s.phaseTime >= 1.85) setGrandOpeningPhase(s, 'ribbon_cut');
+    } else if (s.phase === 'ribbon_cut') {
+        s.zoom = 1.28;
+        if (s.phaseTime >= 0.24 && !s.celebrationPlayed) {
+            s.celebrationPlayed = true;
+            spawnGrandOpeningConfetti(s);
+            GameAudio?.playGrandOpeningCelebration();
+        }
+        if (s.phaseTime >= 0.22) {
+            s.ribbonCutProgress = Math.min(1, (s.phaseTime - 0.22) / 0.72);
+        }
+        if (s.phaseTime >= 2.55) setGrandOpeningPhase(s, 'chu_tu_walk');
+    } else if (s.phase === 'chu_tu_walk') {
+        s.ribbonCutProgress = 1;
+        s.zoom = 1.26;
+        if (s.phaseTime >= 1.55) setGrandOpeningPhase(s, 'chu_tu_talk');
+    } else if (s.phase === 'chu_tu_talk') {
+        s.ribbonCutProgress = 1;
+        s.zoom = 1.26;
+        if (s.phaseTime >= 3.9) {
+            if (s.lineIndex + 1 < s.chuTuLines.length) {
+                s.lineIndex++;
+                s.phaseTime = 0;
+                GameAudio?.playDialogue(false);
+            } else {
+                setGrandOpeningPhase(s, 'outro');
+            }
+        }
+    }
+}
+
+function drawOpeningFlowerStand(cx, cy) {
+    // Chân kệ gỗ 3 chân
+    pRect(ctx, cx - 2, cy - 2, 4, 24, '#6d4428');
+    pRect(ctx, cx - 10, cy + 16, 4, 8, '#5a361e');
+    pRect(ctx, cx + 6, cy + 16, 4, 8, '#5a361e');
+    pRect(ctx, cx - 9, cy + 12, 18, 4, '#8b5734');
+    // Dải ruy băng đỏ rủ xuống
+    pRect(ctx, cx - 5, cy - 2, 10, 15, '#c82828');
+    pRect(ctx, cx - 3, cy + 1, 6, 9, '#f5c542');
+    // Vòng lá xanh & hoa khai trương đỏ-vàng-cam rực rỡ
+    pOutlinedRect(ctx, cx - 15, cy - 26, 30, 26, '#2d7a46');
+    pRect(ctx, cx - 12, cy - 23, 24, 20, '#3da35d');
+    const blossoms = [
+        [-9, -20, '#e74c3c'], [0, -22, '#f5c542'], [8, -19, '#e74c3c'],
+        [-6, -12, '#ff9f43'], [2, -14, '#e74c3c'], [9, -11, '#f5c542'],
+        [-11, -15, '#ff6b6b'], [0, -8, '#ffd166'], [6, -16, '#ff6b6b']
+    ];
+    for (const [bx, by, col] of blossoms) {
+        pRect(ctx, cx + bx - 2, cy + by - 2, 5, 5, col);
+        pRect(ctx, cx + bx, cy + by, 2, 2, '#fff3d6');
+    }
+}
+
+function drawOpeningBanner(cx, cy, shopLabel) {
+    const w = 228;
+    const h = 38;
+    const x = Math.round(cx - w / 2);
+    const y = Math.round(cy);
+    pOutlinedRect(ctx, x, y, w, h, '#b81d1d');
+    pRect(ctx, x + 3, y + 3, w - 6, h - 6, '#d92b2b');
+    pRect(ctx, x + 4, y + 4, w - 8, 2, '#f5c542');
+    pRect(ctx, x + 4, y + h - 6, w - 8, 2, '#f5c542');
+    // Tua rua vàng hai bên
+    pRect(ctx, x + 8, y + h, 4, 8, '#f5c542');
+    pRect(ctx, x + w - 12, y + h, 4, 8, '#f5c542');
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff0a6';
+    ctx.font = "bold 12px 'Chakra Petch', sans-serif";
+    ctx.fillText('🎊 KHAI TRƯƠNG HỒNG PHÁT 🎊', cx, y + 17, w - 14);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = "bold 10.5px 'Chakra Petch', sans-serif";
+    ctx.fillText(shopLabel, cx, y + 31, w - 14);
+}
+
+function drawOpeningRibbon(centerX, ribbonY, cutProgress) {
+    const halfSpan = 64;
+    const leftX = centerX - halfSpan;
+    const rightX = centerX + halfSpan;
+
+    // 2 trụ cột vàng đỏ căng dải băng
+    for (const px of [leftX - 4, rightX - 2]) {
+        pOutlinedRect(ctx, px, ribbonY - 6, 7, 22, '#9e1c1c');
+        pRect(ctx, px - 1, ribbonY - 10, 9, 5, '#f5c542');
+        pRect(ctx, px - 2, ribbonY + 15, 11, 4, '#5a361e');
+    }
+
+    if (cutProgress <= 0.001) {
+        // Dải băng lụa đỏ nguyên vẹn + nơ vàng ở giữa
+        pRect(ctx, leftX + 2, ribbonY - 2, halfSpan * 2 - 4, 8, '#8a1414');
+        pRect(ctx, leftX + 2, ribbonY - 1, halfSpan * 2 - 4, 6, '#e02424');
+        pRect(ctx, leftX + 2, ribbonY + 1, halfSpan * 2 - 4, 2, '#ff6b6b');
+        // Nơ giữa
+        pOutlinedRect(ctx, centerX - 10, ribbonY - 5, 20, 12, '#f5c542');
+        pRect(ctx, centerX - 4, ribbonY - 2, 8, 6, '#d92b2b');
+    } else {
+        // Dải băng tách làm đôi và rủ xuống hai bên
+        const ease = 1 - Math.pow(1 - Math.min(1, cutProgress), 2);
+        const gap = 8 + ease * 26;
+        const drop = ease * 19;
+        const flutter = Math.sin(tickCount * 0.22) * (1 - ease * 0.6) * 2.5;
+
+        ctx.save();
+        ctx.lineCap = 'round';
+        // Nửa trái
+        ctx.strokeStyle = '#8a1414';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(leftX + 3, ribbonY + 1);
+        ctx.quadraticCurveTo(centerX - gap - 14, ribbonY + drop * 0.55 + flutter, centerX - gap, ribbonY + drop);
+        ctx.stroke();
+        ctx.strokeStyle = '#e02424';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+
+        // Nửa phải
+        ctx.strokeStyle = '#8a1414';
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        ctx.moveTo(rightX - 1, ribbonY + 1);
+        ctx.quadraticCurveTo(centerX + gap + 14, ribbonY + drop * 0.55 - flutter, centerX + gap, ribbonY + drop);
+        ctx.stroke();
+        ctx.strokeStyle = '#e02424';
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.restore();
+    }
+}
+
+function drawOpeningScissors(cx, cy, snipClosed) {
+    ctx.save();
+    ctx.translate(Math.round(cx), Math.round(cy));
+    // Hai lưỡi kéo ánh bạc
+    ctx.strokeStyle = '#e8eef5';
+    ctx.lineWidth = 2.6;
+    const spread = snipClosed ? 0.08 : 0.42;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(-spread) * 14, Math.sin(-spread) * 14);
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(spread) * 14, Math.sin(spread) * 14);
+    ctx.stroke();
+    // Tay cầm mạ vàng
+    ctx.strokeStyle = '#f5c542';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.arc(-5, -4, 3.5, 0, Math.PI * 2);
+    ctx.arc(-5, 4, 3.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+}
+
+function drawWrappedSubtitleText(text, centerX, startY, maxWidth, lineHeight) {
+    const words = String(text || '').split(' ');
+    const lines = [];
+    let current = '';
+    for (const w of words) {
+        const test = current ? (current + ' ' + w) : w;
+        if (ctx.measureText(test).width > maxWidth && current) {
+            lines.push(current);
+            current = w;
+        } else {
+            current = test;
+        }
+    }
+    if (current) lines.push(current);
+    const totalH = (lines.length - 1) * lineHeight;
+    const baseY = startY - totalH * 0.25;
+    lines.slice(0, 3).forEach((line, idx) => {
+        ctx.fillText(line, centerX, baseY + idx * lineHeight, maxWidth);
+    });
+}
+
+function drawGrandOpeningScene() {
+    const s = grandOpeningScene;
+    if (!s) return;
+
+    const activeZone = (s.phase === 'partner_arrive' || s.phase === 'partner_talk' || (s.phase === 'transition_to_shop' && !s.switchedZoneInFade))
+        ? 'HOME_STREET'
+        : s.zone;
+    const bg = zoneCanvases[activeZone] || zoneCanvases.HOME_STREET;
+
+    // 1. Vẽ thế giới thật với camera zoom mượt (giữ trong biên bản đồ 2000x1400)
+    const halfViewW = (canvas.width / 2) / s.zoom;
+    const halfViewH = (canvas.height / 2) / s.zoom;
+    const clampedCamX = Math.max(halfViewW, Math.min(WORLD_W - halfViewW, s.camX));
+    const clampedCamY = Math.max(halfViewH, Math.min(WORLD_H - halfViewH, s.camY));
+
+    ctx.save();
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.scale(s.zoom, s.zoom);
+    ctx.translate(-Math.round(clampedCamX), -Math.round(clampedCamY));
+
+    ctx.drawImage(bg, 0, 0);
+
+    // Vẽ biển mặt bằng thật của khu phố đang chiếu (ẩn badge xanh của chính quán đang khai trương để không đè dải băng)
+    const prevZone = currentZone;
+    currentZone = activeZone;
+    const hideTargetBadge = !(s.phase === 'partner_arrive' || s.phase === 'partner_talk' || (s.phase === 'transition_to_shop' && !s.switchedZoneInFade));
+    drawRentalBadgesInWorld(hideTargetBadge ? s.rental.id : null);
+    currentZone = prevZone;
+
+    // Nếu đang ở cảnh trước cửa nhà (hùn vốn)
+    if (activeZone === 'HOME_STREET' && (s.phase === 'partner_arrive' || s.phase === 'partner_talk' || (s.phase === 'transition_to_shop' && !s.switchedZoneInFade))) {
+        const arriveT = s.phase === 'partner_arrive' ? Math.min(1, s.phaseTime / 1.0) : 1;
+        const pX = 815 + (928 - 815) * arriveT;
+        const pY = 514 + (506 - 514) * arriveT;
+        const pMoving = s.phase === 'partner_arrive' && arriveT < 0.99;
+        const pDir = pMoving ? 'right' : 'up';
+        const pAnim = pMoving ? Math.floor(s.totalTime * 7) % 4 : 0;
+
+        // Chủ quán đứng trước cửa nhà mình
+        drawBitmapCharacter(928, 448, playerConfig, 'down', 0, false, 1.5);
+        drawPlayerNameLabel(928, 448);
+
+        // Đối tác hùn vốn đi tới & trò chuyện
+        const talkBob = (s.phase === 'partner_talk') ? Math.sin(s.totalTime * 6) * 1.5 : 0;
+        drawBitmapCharacter(pX, pY + talkBob, s.partnerCfg, pDir, pAnim, pMoving, 1.48);
+
+        // Nhãn tên + biểu tượng tin vui trên đầu đối tác
+        const partnerLabel = s.partnerNpc?.name || 'Đối tác';
+        ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
+        ctx.textAlign = 'center';
+        const lw = ctx.measureText(partnerLabel).width + 14;
+        pOutlinedRect(ctx, pX + 18 - lw / 2, pY - 22 + talkBob, lw, 20, '#ffe6a7');
+        ctx.fillStyle = PAL.OUTLINE;
+        ctx.fillText(partnerLabel, pX + 18, pY - 8 + talkBob);
+
+        if (s.phase === 'partner_talk') {
+            const iconBob = Math.sin(s.totalTime * 7) * 2.5;
+            pOutlinedRect(ctx, pX + 5, pY - 48 + iconBob, 26, 22, '#f0b643');
+            ctx.fillStyle = '#8b1e1e';
+            ctx.font = "bold 13px 'Chakra Petch', sans-serif";
+            ctx.fillText('🎊', pX + 18, pY - 32 + iconBob);
+        }
+    } else {
+        // 2. Cảnh lễ cắt băng khánh thành ngay tại cửa hàng mới thuê
+        const r = s.rental;
+        const centerX = r.doorX;
+        const ribbonY = s.ribbonY;
+        const isCelebrating = s.phase === 'ribbon_cut' || s.phase === 'chu_tu_walk' || s.phase === 'chu_tu_talk' || s.phase === 'outro';
+
+        // Ánh sáng ấm lễ hội quanh mặt tiền (đặc biệt nổi bật vào buổi tối)
+        if (playerStats.hour >= 17.5 || playerStats.hour < 6.5) {
+            ctx.save();
+            const glowGrad = ctx.createRadialGradient(centerX, ribbonY, 18, centerX, ribbonY, 210);
+            glowGrad.addColorStop(0, 'rgba(255, 224, 130, 0.34)');
+            glowGrad.addColorStop(1, 'rgba(255, 200, 100, 0)');
+            ctx.fillStyle = glowGrad;
+            ctx.fillRect(centerX - 220, ribbonY - 220, 440, 440);
+            ctx.restore();
+        }
+
+        // Băng rôn khai trương đỏ-vàng phía trên cửa hàng
+        const bannerY = s.isSouthSide ? r.doorY + 12 : r.doorY - 94;
+        drawOpeningBanner(centerX, bannerY, `${s.type.name.toUpperCase()} · ${r.name.toUpperCase()}`);
+
+        // Chuẩn bị danh sách vẽ theo thứ tự độ sâu (Y) để nhân vật & đạo cụ chồng lớp tự nhiên
+        const drawables = [];
+
+        // Hai lẵng hoa khai trương hai bên cửa
+        drawables.push({
+            y: ribbonY + 4,
+            draw: () => {
+                drawOpeningFlowerStand(centerX - 78, ribbonY - 2);
+                drawOpeningFlowerStand(centerX + 78, ribbonY - 2);
+            }
+        });
+
+        // Dải băng lụa đỏ
+        drawables.push({
+            y: ribbonY + 6,
+            draw: () => drawOpeningRibbon(centerX, ribbonY, s.ribbonCutProgress)
+        });
+
+        // Chủ quán
+        const playerHop = (s.phase === 'ribbon_cut' && s.celebrationPlayed)
+            ? Math.abs(Math.sin(s.totalTime * 11)) * 7
+            : 0;
+        drawables.push({
+            y: s.stageY + 20,
+            draw: () => {
+                drawBitmapCharacter(s.playerStageX, s.stageY - playerHop, playerConfig, s.isSouthSide ? 'up' : 'down', 0, false, 1.5);
+                drawPlayerNameLabel(s.playerStageX, s.stageY - playerHop);
+                if (s.phase === 'ceremony_intro' || (s.phase === 'ribbon_cut' && s.phaseTime < 0.65)) {
+                    const snipClosed = s.phase === 'ribbon_cut' && s.phaseTime >= 0.14;
+                    const scX = s.partnerNpc ? centerX - 10 : centerX;
+                    const scY = s.isSouthSide ? ribbonY + 6 : ribbonY - 2;
+                    drawOpeningScissors(scX, scY, snipClosed);
+                }
+            }
+        });
+
+        // Đối tác hùn vốn (nếu có) cùng đứng cắt băng
+        if (s.partnerNpc && s.partnerCfg) {
+            const partnerHop = (s.phase === 'ribbon_cut' && s.celebrationPlayed)
+                ? Math.abs(Math.sin(s.totalTime * 11 + 0.5)) * 7
+                : 0;
+            drawables.push({
+                y: s.stageY + 20,
+                draw: () => {
+                    drawBitmapCharacter(s.partnerStageX, s.stageY - partnerHop, s.partnerCfg, s.isSouthSide ? 'up' : 'down', 0, false, 1.48);
+                    ctx.font = "bold 12px 'Chakra Petch', sans-serif";
+                    ctx.textAlign = 'center';
+                    const nw = ctx.measureText(s.partnerNpc.name).width + 14;
+                    pOutlinedRect(ctx, s.partnerStageX + 18 - nw / 2, s.stageY - 22 - partnerHop, nw, 20, '#ffe6a7');
+                    ctx.fillStyle = PAL.OUTLINE;
+                    ctx.fillText(s.partnerNpc.name, s.partnerStageX + 18, s.stageY - 8 - partnerHop);
+                    if (s.phase === 'ceremony_intro' || (s.phase === 'ribbon_cut' && s.phaseTime < 0.65)) {
+                        const snipClosed = s.phase === 'ribbon_cut' && s.phaseTime >= 0.14;
+                        const scY = s.isSouthSide ? ribbonY + 6 : ribbonY - 2;
+                        drawOpeningScissors(centerX + 12, scY, snipClosed);
+                    }
+                }
+            });
+        }
+
+        // Hàng xóm & vợ/chồng đứng xung quanh vỗ tay chúc mừng
+        s.crowd.forEach((member, idx) => {
+            const hop = isCelebrating
+                ? Math.abs(Math.sin(s.totalTime * 8.5 + member.hopSeed)) * (s.phase === 'ribbon_cut' ? 7 : 3)
+                : Math.sin(s.totalTime * 3 + member.hopSeed) * 1;
+            drawables.push({
+                y: member.y + 20,
+                draw: () => {
+                    drawBitmapCharacter(member.x, member.y - hop, member.cfg, member.dir, 0, false, 1.42);
+                    ctx.font = "bold 11.5px 'Chakra Petch', sans-serif";
+                    ctx.textAlign = 'center';
+                    const mw = ctx.measureText(member.name).width + 12;
+                    pOutlinedRect(ctx, member.x + 18 - mw / 2, member.y - 20 - hop, mw, 18, member.isSpouse ? '#ffd1dc' : '#ecd3ab');
+                    ctx.fillStyle = PAL.OUTLINE;
+                    ctx.fillText(member.name, member.x + 18, member.y - 7 - hop);
+
+                    // Bóng thoại chúc mừng nhỏ của đám đông lúc cắt băng
+                    if (s.phase === 'ribbon_cut' && s.celebrationPlayed && idx < 3) {
+                        const popY = member.y - 42 - hop;
+                        const txt = member.isSpouse ? '❤️ Chúc mừng mình!' : member.cheerText;
+                        ctx.font = "bold 10.5px 'Chakra Petch', sans-serif";
+                        const bw = ctx.measureText(txt).width + 12;
+                        pOutlinedRect(ctx, member.x + 18 - bw / 2, popY, bw, 18, '#fff3d6');
+                        ctx.fillStyle = '#c84b31';
+                        ctx.fillText(txt, member.x + 18, popY + 13);
+                    }
+                }
+            });
+        });
+
+        // Chú Tư Thành (Trưởng khu phố) bước tới chúc mừng
+        if (s.phase === 'chu_tu_walk' || s.phase === 'chu_tu_talk' || s.phase === 'outro') {
+            const walkT = s.phase === 'chu_tu_walk' ? Math.min(1, s.phaseTime / 1.45) : 1;
+            const chuX = s.chuTuStartX + (s.chuTuTargetX - s.chuTuStartX) * walkT;
+            const chuY = s.chuTuTargetY;
+            const chuMoving = s.phase === 'chu_tu_walk' && walkT < 0.99;
+            const chuDir = chuMoving ? 'right' : (s.isSouthSide ? 'down' : 'up');
+            const chuAnim = chuMoving ? Math.floor(s.totalTime * 7.5) % 4 : 0;
+            const chuNod = s.phase === 'chu_tu_talk' ? Math.sin(s.totalTime * 5.5) * 1.4 : 0;
+
+            drawables.push({
+                y: chuY + 20,
+                draw: () => {
+                    drawBitmapCharacter(chuX, chuY + chuNod, s.chuTuCfg, chuDir, chuAnim, chuMoving, 1.48);
+                    const label = 'Chú Tư Thành (Trưởng khu phố)';
+                    ctx.font = "bold 11.5px 'Chakra Petch', sans-serif";
+                    ctx.textAlign = 'center';
+                    const cw = ctx.measureText(label).width + 14;
+                    pOutlinedRect(ctx, chuX + 18 - cw / 2, chuY - 22 + chuNod, cw, 20, '#f0b643');
+                    ctx.fillStyle = PAL.OUTLINE;
+                    ctx.fillText(label, chuX + 18, chuY - 8 + chuNod);
+                }
+            });
+        }
+
+        drawables.sort((a, b) => a.y - b.y);
+        for (const item of drawables) item.draw();
+
+        // Hiệu ứng tia sáng & chữ "TÁCH!" đúng khoảnh khắc cắt băng
+        if (s.phase === 'ribbon_cut' && s.phaseTime >= 0.14 && s.phaseTime < 0.95) {
+            const p = (s.phaseTime - 0.14) / 0.81;
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, 1 - p);
+            ctx.fillStyle = '#fff5b8';
+            ctx.font = "bold 20px 'Chakra Petch', sans-serif";
+            ctx.textAlign = 'center';
+            ctx.strokeStyle = '#8b1e1e';
+            ctx.lineWidth = 4;
+            const popY = ribbonY - 12 - p * 26;
+            ctx.strokeText('✂️ TÁCH!', centerX, popY);
+            ctx.fillText('✂️ TÁCH!', centerX, popY);
+            ctx.restore();
+        }
+
+        // Pháo giấy (confetti) bay tung trời
+        for (const pt of s.confetti) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, Math.min(1, pt.alpha));
+            ctx.translate(pt.x, pt.y);
+            ctx.rotate(pt.rot);
+            ctx.fillStyle = pt.color;
+            ctx.fillRect(-pt.w / 2, -pt.h / 2, pt.w, pt.h);
+            ctx.restore();
+        }
+    }
+
+    ctx.restore();
+
+    // 3. Ánh sáng ngày/đêm nhẹ cho hòa nhập thế giới
+    const savedZone = currentZone;
+    currentZone = activeZone;
+    drawZoneColorGradeOverlay();
+    drawDayNightLightingOverlay();
+    currentZone = savedZone;
+
+    // 4. Hiệu ứng chuyển cảnh fade đen khi đi từ nhà sang quán (nhánh hùn vốn)
+    if (s.phase === 'transition_to_shop') {
+        const fadeAlpha = s.phaseTime < 0.45
+            ? Math.min(1, s.phaseTime / 0.45)
+            : Math.max(0, 1 - (s.phaseTime - 0.45) / 0.45);
+        pRect(ctx, 0, 0, canvas.width, canvas.height, `rgba(18, 13, 11, ${fadeAlpha.toFixed(3)})`);
+        if (fadeAlpha > 0.55) {
+            ctx.fillStyle = '#f0b643';
+            ctx.textAlign = 'center';
+            ctx.font = "bold 20px 'Chakra Petch', sans-serif";
+            ctx.fillText(`🎊 Đang đến lễ khai trương tại ${s.rental.name}...`, canvas.width / 2, canvas.height / 2);
+        }
+        return;
+    }
+
+    // 5. Viền đen điện ảnh (Letterbox) & khung phụ đề đồng bộ phong cách intro.mp4
+    const topBarH = Math.round(70 * s.letterbox);
+    const botBarH = Math.round(132 * s.letterbox);
+    if (topBarH > 0) pRect(ctx, 0, 0, canvas.width, topBarH, 'rgba(20, 15, 13, 0.92)');
+    if (botBarH > 0) pRect(ctx, 0, canvas.height - botBarH, canvas.width, botBarH, 'rgba(20, 15, 13, 0.92)');
+
+    if (s.letterbox > 0.65) {
+        // Tiêu đề góc trên trái
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#f0b643';
+        ctx.font = "bold 17px 'Chakra Petch', sans-serif";
+        const topTitle = (s.phase === 'partner_arrive' || s.phase === 'partner_talk')
+            ? `🏡 HẺM 54 · TIN VUI HÙN VỐN`
+            : `🎊 LỄ KHAI TRƯƠNG · ${s.rental.name.toUpperCase()}`;
+        ctx.fillText(topTitle, 26, 36);
+        ctx.fillStyle = '#e7d7bf';
+        ctx.font = "13px 'Chakra Petch', sans-serif";
+        ctx.fillText(`${s.type.name} · ${GAME_CONFIG.ZONES[s.zone]?.name || ''}`, 26, 56);
+
+        // Nút Bỏ qua góc trên phải (đồng bộ tọa độ với intro.mp4)
+        pOutlinedRect(ctx, 785, 18, 195, 42, '#ecd3ab');
+        ctx.fillStyle = PAL.OUTLINE;
+        ctx.textAlign = 'center';
+        ctx.font = "bold 15px 'Chakra Petch', sans-serif";
+        ctx.fillText('Bỏ qua [ESC]', 882, 44);
+
+        // Nội dung phụ đề phía dưới
+        let speaker = '';
+        let lineText = '';
+        if (s.phase === 'partner_arrive') {
+            speaker = s.partnerNpc?.name || 'Đối tác hùn vốn';
+            lineText = `${speaker} đang đi tới trước cửa nhà bạn với tin vui...`;
+        } else if (s.phase === 'partner_talk') {
+            speaker = `${s.partnerNpc?.name || 'Đối tác'} · Đối tác hùn vốn`;
+            lineText = s.partnerLines[s.lineIndex] || '';
+        } else if (s.phase === 'ceremony_intro') {
+            speaker = 'LỄ CẮT BĂNG KHÁNH THÀNH';
+            lineText = s.partnerNpc
+                ? `${playerConfig.name} và ${s.partnerNpc.name} chuẩn bị cùng nhau cắt băng khai trương ${s.type.name}!`
+                : `${playerConfig.name} chuẩn bị cắt băng khánh thành ${s.type.name} tại ${s.rental.name}!`;
+        } else if (s.phase === 'ribbon_cut') {
+            speaker = '🎉 KHAI TRƯƠNG HỒNG PHÁT!';
+            lineText = s.shopNumber <= 1
+                ? 'Cửa hàng đầu tiên chính thức khai trương! Bà con xung quanh vỗ tay chúc mừng rộn ràng!'
+                : `Chi nhánh thứ ${s.shopNumber} (${s.type.name}) chính thức khai trương trong tiếng vỗ tay của bà con!`;
+        } else if (s.phase === 'chu_tu_walk') {
+            speaker = 'Chú Tư Thành · Trưởng khu phố';
+            lineText = 'Chú Tư Thành đang bước tới chúc mừng cửa hàng mới...';
+        } else if (s.phase === 'chu_tu_talk') {
+            speaker = 'Chú Tư Thành · Trưởng khu phố';
+            lineText = s.chuTuLines[s.lineIndex] || '';
+        }
+
+        if (speaker) {
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#f0b643';
+            ctx.font = "bold 19px 'Chakra Petch', sans-serif";
+            ctx.fillText(speaker, canvas.width / 2, canvas.height - 96);
+
+            ctx.fillStyle = '#fff3d6';
+            ctx.font = "bold 17.5px 'Chakra Petch', sans-serif";
+            drawWrappedSubtitleText(lineText, canvas.width / 2, canvas.height - 64, 900, 24);
+
+            ctx.textAlign = 'right';
+            ctx.fillStyle = '#c8b69d';
+            ctx.font = "12.5px 'Chakra Petch', sans-serif";
+            ctx.fillText('Nhấp chuột / Enter để tiếp ▸', canvas.width - 24, canvas.height - 14);
+        }
+    }
 }
 
 const homeExit = { x: 438, y: 447, w: 124, h: 22 };
@@ -10051,9 +11013,10 @@ function drawSleepSummaryModal() {
 // VẼ CÁC ĐỐI TƯỢNG TRÊN PHỐ (TRONG HỆ TỌA ĐỘ THẾ GIỚI 2000x1400)
 // ============================================================================
 
-function drawRentalBadgesInWorld() {
+function drawRentalBadgesInWorld(skipRentalId = null) {
     const rentals = GAME_CONFIG.RENTALS[currentZone] || [];
     for (const r of rentals) {
+        if (skipRentalId && r.id === skipRentalId) continue;
         const isRented = !!rentedProperties[r.id];
         const priceMil = (r.price / 1000000).toFixed(1).replace('.0', '') + " TR/THÁNG";
         const badgeW = 162;
@@ -12123,6 +13086,32 @@ function gameLoop(now = performance.now()) {
         return;
     }
 
+    if (grandOpeningScene) {
+        if (playerFormFields) playerFormFields.style.display = 'none';
+        updateGrandOpeningScene(elapsedMs / 1000);
+        if (grandOpeningScene) drawGrandOpeningScene();
+        if (window.GameAudio) {
+            GameAudio.updateFrame({
+                gameState: GAME_STATES.PLAYING_STREET,
+                zone: currentZone,
+                hour: playerStats.hour,
+                weather: playerStats.weather,
+                isIndoors: false,
+                isFestival: false,
+                isMoving: false,
+                animFrame: 0,
+                activeVehicle: null,
+                ridingBicycle: false,
+                isPushingCart: false,
+                nearestBike: null,
+                nearestCyclistDist: Infinity
+            });
+        }
+        if (typeof updateMobileControlsUI === 'function') updateMobileControlsUI();
+        requestAnimationFrame(gameLoop);
+        return;
+    }
+
     if (showYearSummaryModal) {
         if (playerFormFields) playerFormFields.style.display = 'none';
         drawYearSummaryModal();
@@ -12304,7 +13293,8 @@ function exportSaveData() {
         dailyQuest: dailyQuest ? { ...dailyQuest } : null,
         vipSpawnedToday,
         activeDeliveryOrder,
-        deliveryCompletedToday
+        deliveryCompletedToday,
+        pendingOpeningEvents: pendingOpeningEvents.map((e) => ({ ...e }))
     };
 }
 
@@ -12425,6 +13415,10 @@ function applySaveData(data) {
     briefedEventDay = data.briefedEventDay || 0;
     birthdayCelebratedYear = Number(data.birthdayCelebratedYear) || 0;
     pendingBirthdayBriefing = null;
+    grandOpeningScene = null;
+    pendingOpeningEvents = Array.isArray(data.pendingOpeningEvents)
+        ? data.pendingOpeningEvents.map((e) => ({ ...e }))
+        : [];
     fridgeLevel = Math.max(0, Math.min(FRIDGE_UPGRADES.length - 1, Number(data.fridgeLevel) || 0));
     houseLevel = typeof data.houseLevel === 'number'
         ? Math.max(0, Math.min(HOUSE_UPGRADES.length - 1, data.houseLevel))
@@ -12662,7 +13656,7 @@ let updateMobileControlsUI = () => {};
 
     function isInGameplayForPad() {
         return (currentGameState === GAME_STATES.PLAYING_HOME || currentGameState === GAME_STATES.PLAYING_STREET) &&
-            !busScene && !showYearSummaryModal && !yearTwo.showTrailer;
+            !busScene && !grandOpeningScene && !showYearSummaryModal && !yearTwo.showTrailer;
     }
 
     function isStandaloneApp() {
