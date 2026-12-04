@@ -1467,4 +1467,389 @@
             ];
         }
     });
+
+    // --- 10. NHÀ HÀNG TIỆC CƯỚI HOA HỒNG - KHU BIỆT THỰ (1360 x 920) ---
+    function drawBanquetTable(c, cx, cy, isWeddingDay) {
+        pRect(c, cx - 54, cy - 32, 108, 70, 'rgba(0,0,0,0.16)');
+        // 4 ghế tiệc xung quanh
+        const chairs = [
+            [cx - 64, cy - 12], [cx + 42, cy - 12],
+            [cx - 12, cy - 52], [cx - 12, cy + 34]
+        ];
+        chairs.forEach(([chx, chy]) => {
+            pOutlinedRect(c, chx, chy, 22, 20, '#fff4e6', '#8c6244');
+            pRect(c, chx + 4, chy + 6, 14, 6, isWeddingDay ? '#d84b73' : '#d8b46c');
+        });
+        // Bàn tròn phủ khăn trắng viền vàng
+        pOutlinedRect(c, cx - 44, cy - 34, 88, 68, '#fffaf2', '#b88f54');
+        pRect(c, cx - 38, cy - 28, 76, 56, '#fdf3e7');
+        pRect(c, cx - 38, cy - 4, 76, 8, isWeddingDay ? '#c83b64' : '#e6c173');
+        // Bình hoa giữa bàn & chén đĩa tiệc
+        pOutlinedRect(c, cx - 10, cy - 10, 20, 20, isWeddingDay ? '#e84a76' : '#f29eb4', '#7d2944');
+        pRect(c, cx - 5, cy - 5, 10, 10, '#fff2b2');
+        for (const [dx, dy] of [[-26, -16], [18, -16], [-26, 10], [18, 10]]) {
+            pRect(c, cx + dx, cy + dy, 8, 8, '#ffffff');
+        }
+    }
+
+    function drawWeddingCake(c, x, y) {
+        pOutlinedRect(c, x, y + 36, 46, 20, '#8c5a3c');
+        pRect(c, x + 4, y + 38, 38, 14, '#f7ead6');
+        // 3 tầng bánh cưới kem trắng - hoa hồng
+        pOutlinedRect(c, x + 5, y + 24, 36, 14, '#fff9f2', '#c79c63');
+        pRect(c, x + 7, y + 32, 32, 4, '#f48fb1');
+        pOutlinedRect(c, x + 10, y + 12, 26, 12, '#fff9f2', '#c79c63');
+        pRect(c, x + 12, y + 19, 22, 3, '#f0b643');
+        pOutlinedRect(c, x + 15, y + 2, 16, 10, '#fff9f2', '#c79c63');
+        pRect(c, x + 21, y - 4, 4, 6, '#e91e63');
+    }
+
+    const BANQUET_TABLES = [
+        { cx: 235, cy: 430 },
+        { cx: 235, cy: 610 },
+        { cx: 435, cy: 520 },
+        { cx: 925, cy: 520 },
+        { cx: 1125, cy: 430 },
+        { cx: 1125, cy: 610 }
+    ];
+
+    const WEDDING_GUEST_SEATS = [
+        { x: 162, y: 416, dir: 'right' }, { x: 280, y: 416, dir: 'left' },
+        { x: 162, y: 596, dir: 'right' }, { x: 280, y: 596, dir: 'left' },
+        { x: 364, y: 506, dir: 'right' }, { x: 482, y: 506, dir: 'left' },
+        { x: 854, y: 506, dir: 'right' }, { x: 972, y: 506, dir: 'left' },
+        { x: 1052, y: 416, dir: 'right' }, { x: 1170, y: 416, dir: 'left' },
+        { x: 1052, y: 596, dir: 'right' }, { x: 1170, y: 596, dir: 'left' }
+    ];
+
+    GI.registerShop({
+        id: 'WEDDING_PALACE',
+        match: (shop) => Boolean(shop && shop.name && shop.name.includes('TIỆC CƯỚI')),
+        width: 1360,
+        height: 920,
+        spawn: { x: 662, y: 804, dir: 'up' },
+        exitZone: { x: 604, y: 848, w: 152, h: 48 },
+        guideCounter: { x: 246, y: 318 },
+        bounds: { minX: 28, maxX: 1332, minY: 118, maxY: 896 },
+        visitorSpots: [
+            { x: 528, y: 690, dir: 'up', isSeated: false },
+            { x: 806, y: 690, dir: 'up', isSeated: false }
+        ],
+        shopkeepers: [
+            {
+                id: 'chi_hanh_wedding',
+                name: 'Chị Hạnh (Chủ Tiệc Cưới)',
+                x: 228, y: 176, defaultDir: 'down', genderIndex: 1,
+                look: [0.96, 1.04, 'bun', '#3b2422', 0, 'pearl', 'dress', '#b53d64', '#7d2442'],
+                shirt: '#b53d64', shadow: '#7d2442', shorts: '#3a222d', accessory: 'none', phase: 0.2
+            }
+        ],
+        colliders: [
+            { x: 116, y: 172, w: 256, h: 120 }, // Quầy lễ tân Chị Hạnh
+            { x: 468, y: 120, w: 424, h: 172 }, // Lễ đài trung tâm
+            { x: 988, y: 172, w: 256, h: 120 }, // Quầy phục vụ đồ uống sự kiện
+            { x: 462, y: 710, w: 112, h: 64 },  // Bàn thùng tiền mừng cưới
+            ...BANQUET_TABLES.map((t) => ({ x: t.cx - 46, y: t.cy - 36, w: 92, h: 72 }))
+        ],
+        onEnter() {
+            const ev = window.getActiveWeddingPalaceEvent?.();
+            if (ev?.type === 'PLAYER') {
+                GI.setShopBubble('Chào mừng cô dâu & chú rể! Khách mời đã tề tựu đông đủ, lên lễ đài làm lễ ngay nhé!', 246, 170, 280);
+            } else if (ev?.type === 'NPC') {
+                GI.setShopBubble(`Hôm nay là hôn lễ của ${ev.coupleTitle}! Bỏ phong bì, chúc phúc hoặc phụ pha nước đãi tiệc nha!`, 246, 170, 280);
+            } else {
+                GI.setShopBubble('Chào mừng đến Nhà Hàng Tiệc Cưới Hoa Hồng! Ghé quầy xem lịch cưới & đặt tiệc nhé!', 246, 170, 240);
+            }
+        },
+        drawBase(c, shop) {
+            const ev = window.getActiveWeddingPalaceEvent?.();
+            const isWedding = Boolean(ev);
+            pRect(c, -8, -8, 1376, 936, 'rgba(0,0,0,0.45)');
+            pOutlinedRect(c, 0, 0, 1360, 920, '#78344b');
+            // Tường kem vàng sang trọng + phào chỉ vàng kim
+            pRect(c, 10, 8, 1340, 110, '#fff3e2');
+            pRect(c, 10, 88, 1340, 28, '#8c314e');
+            pRect(c, 10, 84, 1340, 5, '#e8c170');
+            D.drawIndoorWindow(c, 58, 18, 96, 56, '#78344b');
+            D.drawIndoorWindow(c, 1206, 18, 96, 56, '#78344b');
+
+            // Bảng tên đại sảnh lộng lẫy
+            pOutlinedRect(c, 456, 14, 448, 62, '#69233a');
+            pOutlinedRect(c, 462, 20, 436, 50, isWedding ? '#a82d53' : '#8c314e');
+            c.save();
+            c.textAlign = 'center';
+            c.font = "bold 17px 'Chakra Petch', sans-serif";
+            c.fillStyle = '#ffe599';
+            c.fillText(
+                ev ? `💒 LỄ THÀNH HÔN · ${ev.coupleTitle.toUpperCase()}` : '💒 NHÀ HÀNG TIỆC CƯỚI HOA HỒNG',
+                680, 42
+            );
+            c.font = "bold 11.5px 'Chakra Petch', sans-serif";
+            c.fillStyle = '#fff3e2';
+            c.fillText(
+                ev
+                    ? `Khách mời tham dự: ${ev.guestCount} cư dân · Cử hành 09:00–21:00`
+                    : `Đại Sảnh Khu Biệt Thự · Đặt Tiệc & Xem Lịch Cưới · Mở ${shopHoursLabel(shop)}`,
+                680, 62
+            );
+            c.restore();
+
+            // Sàn đá cẩm thạch kem - vàng nhạt
+            D.drawCheckerTileFloor(c, 16, 118, 1328, 786, '#faf1e4', '#f0e2cf');
+
+            // Thảm đỏ trung tâm dẫn thẳng lên Lễ Đài
+            pOutlinedRect(c, 608, 294, 144, 554, isWedding ? '#b82547' : '#a8475c', '#e6bd6c');
+            pRect(c, 616, 298, 128, 546, isWedding ? '#cc2d52' : '#ba556a');
+            pRect(c, 622, 298, 4, 546, '#f0ca76');
+            pRect(c, 734, 298, 4, 546, '#f0ca76');
+
+            // Hàng trụ hoa dọc hai bên thảm đỏ
+            for (let py = 350; py <= 750; py += 100) {
+                for (const px of [590, 756]) {
+                    pOutlinedRect(c, px, py, 14, 20, '#fff7eb', '#b88f54');
+                    pRect(c, px + 2, py - 6, 10, 8, isWedding ? '#ff4f81' : '#f497b0');
+                }
+            }
+
+            // Cửa ra Khu Biệt Thự
+            pOutlinedRect(c, 608, 848, 144, 42, '#78344b');
+            pRect(c, 616, 854, 128, 30, '#f0b643');
+            c.save();
+            c.textAlign = 'center';
+            c.font = "bold 12px 'Chakra Petch', sans-serif";
+            c.fillStyle = PAL.OUTLINE;
+            c.fillText('🚪 RA PHỐ [Q / E]', 680, 874);
+            c.restore();
+
+            // Tường viền
+            pRect(c, 8, 118, 14, 794, '#78344b');
+            pRect(c, 1338, 118, 14, 794, '#78344b');
+            pRect(c, 8, 904, 600, 14, '#78344b');
+            pRect(c, 752, 904, 600, 14, '#78344b');
+        },
+        buildRenderables() {
+            const ev = window.getActiveWeddingPalaceEvent?.();
+            const isWedding = Boolean(ev);
+            const list = [
+                // 1. Quầy lễ tân Chị Hạnh bên trái
+                {
+                    sortY: 292,
+                    draw: (c) => {
+                        pOutlinedRect(c, 116, 226, 256, 66, '#78344b');
+                        pRect(c, 122, 230, 244, 18, '#ffe9c4');
+                        pRect(c, 122, 250, 244, 36, '#9c3c5a');
+                        c.save();
+                        c.textAlign = 'center';
+                        c.font = "bold 11.5px 'Chakra Petch', sans-serif";
+                        c.fillStyle = '#ffe599';
+                        c.fillText('📋 Lễ Tân & Lịch Cưới [E]', 244, 273);
+                        c.restore();
+                    }
+                },
+                // 2. Lễ Đài Hôn Lễ trung tâm
+                {
+                    sortY: 296,
+                    draw: (c) => {
+                        pOutlinedRect(c, 468, 124, 424, 168, '#8c5338', '#e6bd6c');
+                        pRect(c, 476, 132, 408, 152, '#fff5e6');
+                        pRect(c, 476, 272, 408, 12, '#c83b64');
+                        // Phông lụa & cổng vòm hoa hồng
+                        pOutlinedRect(c, 536, 136, 288, 108, isWedding ? '#fce0e8' : '#f7e9d7', '#e0b35e');
+                        for (let fx = 540; fx <= 812; fx += 20) {
+                            pRect(c, fx, 134, 14, 12, (fx / 20) % 2 ? '#e84a76' : '#ffffff');
+                        }
+                        for (let fy = 146; fy <= 230; fy += 18) {
+                            pRect(c, 534, fy, 12, 12, (fy / 18) % 2 ? '#ff85a8' : '#6ea864');
+                            pRect(c, 814, fy, 12, 12, (fy / 18) % 2 ? '#ff85a8' : '#6ea864');
+                        }
+                        // Bánh cưới 3 tầng
+                        drawWeddingCake(c, 830, 214);
+
+                        // Vẽ Cô dâu & Chú rể trên lễ đài nếu đang có hôn lễ
+                        if (ev && ev.coupleActors?.length === 2) {
+                            const [a, b] = ev.coupleActors;
+                            const drawFormal = (actor, px, py) => {
+                                const isBride = actor.genderIndex === 1;
+                                const cfg = {
+                                    genderIndex: actor.genderIndex ?? 0,
+                                    look: actor.look,
+                                    outfitIndex: 0,
+                                    outfits: [{
+                                        color: isBride ? '#fff9fb' : '#242936',
+                                        shadow: isBride ? '#f2c8d8' : '#141720',
+                                        shorts: isBride ? '#fff0f5' : '#1c202b'
+                                    }],
+                                    accessoryIndex: 0,
+                                    accessories: [{ type: 'none' }]
+                                };
+                                drawBitmapCharacter(px, py, cfg, 'down', 0, false, 1.55);
+                            };
+                            drawFormal(a, 626, 198);
+                            drawFormal(b, 696, 198);
+                            const heartBob = Math.sin(tickCount * 0.1) * 3;
+                            c.save();
+                            c.textAlign = 'center';
+                            c.font = "bold 18px 'Chakra Petch', sans-serif";
+                            c.fillStyle = '#e83b6e';
+                            c.fillText('💍 ♥ 💍', 680, 174 + heartBob);
+                            c.restore();
+                        } else {
+                            c.save();
+                            c.textAlign = 'center';
+                            c.font = "bold 13px 'Chakra Petch', sans-serif";
+                            c.fillStyle = '#8c314e';
+                            c.fillText('💐 Sân Khấu Lễ Thành Hôn 💐', 680, 192);
+                            c.font = "bold 11px 'Chakra Petch', sans-serif";
+                            c.fillStyle = '#7a5c4d';
+                            c.fillText('Đặt gói Đại Sảnh hoặc dự cưới NPC vào ngày lễ', 680, 214);
+                            c.restore();
+                        }
+                    }
+                },
+                // 3. Quầy pha chế đồ uống tiệc cưới bên phải
+                {
+                    sortY: 292,
+                    draw: (c) => {
+                        pOutlinedRect(c, 988, 226, 256, 66, '#5c3b28');
+                        pRect(c, 994, 230, 244, 18, '#f5e1c0');
+                        pRect(c, 994, 250, 244, 36, '#7a4d34');
+                        // Ly cà phê & bình trà tiệc
+                        for (let bx = 1012; bx <= 1200; bx += 38) {
+                            pOutlinedRect(c, bx, 214, 16, 16, '#fff8eb', '#8c5338');
+                            pRect(c, bx + 3, 217, 10, 6, '#6e3f26');
+                        }
+                        c.save();
+                        c.textAlign = 'center';
+                        c.font = "bold 11.5px 'Chakra Petch', sans-serif";
+                        c.fillStyle = '#ffe599';
+                        c.fillText(
+                            ev?.type === 'NPC'
+                                ? (ev.state?.catered ? '✅ Đã pha nước đãi tiệc' : '☕ Pha nước đãi tiệc [E]')
+                                : '☕ Quầy Bar Cà Phê Tiệc [E]',
+                            1116, 273
+                        );
+                        c.restore();
+                    }
+                },
+                // 4. Bàn thùng tiền mừng cưới gần lối vào
+                {
+                    sortY: 774,
+                    draw: (c) => {
+                        pOutlinedRect(c, 462, 710, 112, 64, '#78344b');
+                        pRect(c, 468, 716, 100, 52, '#fff0e4');
+                        // Hộp tim tiền mừng đỏ
+                        pOutlinedRect(c, 496, 722, 44, 30, '#c82b4c', '#f0c368');
+                        pRect(c, 506, 728, 24, 4, '#ffe599');
+                        c.save();
+                        c.textAlign = 'center';
+                        c.font = "bold 10.5px 'Chakra Petch', sans-serif";
+                        c.fillStyle = '#8c2344';
+                        c.fillText(
+                            ev?.type === 'NPC'
+                                ? (ev.state?.giftGiven ? '✅ Đã mừng cưới' : '💌 Bỏ phong bì [E]')
+                                : '💌 Thùng Mừng Cưới',
+                            518, 764
+                        );
+                        c.restore();
+                    }
+                }
+            ];
+
+            // 5. 6 bàn tiệc tròn
+            BANQUET_TABLES.forEach((t) => {
+                list.push({ sortY: t.cy + 36, draw: (c) => drawBanquetTable(c, t.cx, t.cy, isWedding) });
+            });
+
+            // 6. Khách mời NPC ngồi dự tiệc (càng thân nhiều người, sảnh càng đông!)
+            if (ev && Array.isArray(ev.guests)) {
+                ev.guests.slice(0, WEDDING_GUEST_SEATS.length).forEach((guest, idx) => {
+                    const seat = WEDDING_GUEST_SEATS[idx];
+                    list.push({
+                        sortY: seat.y + 42,
+                        draw: (c) => {
+                            const cfg = {
+                                genderIndex: guest.genderIndex ?? 0,
+                                look: guest.look,
+                                outfitIndex: 0,
+                                outfits: [{ color: guest.shirt || '#5c7c99', shadow: guest.shadow || '#3a5268', shorts: guest.shorts || '#2c3038' }],
+                                accessoryIndex: 0,
+                                accessories: [{ type: guest.accessory || 'none' }]
+                            };
+                            drawBitmapCharacter(seat.x, seat.y, cfg, seat.dir, 0, false, 1.35, true);
+                            c.save();
+                            c.textAlign = 'center';
+                            c.font = "bold 10px 'Chakra Petch', sans-serif";
+                            const nw = Math.max(48, c.measureText(guest.name).width + 10);
+                            pOutlinedRect(c, seat.x + 18 - nw / 2, seat.y - 16, nw, 15, 'rgba(255,246,230,0.92)', '#8c5338');
+                            c.fillStyle = PAL.OUTLINE;
+                            c.fillText(guest.name, seat.x + 18, seat.y - 5);
+                            c.restore();
+                        }
+                    });
+                });
+            }
+
+            return list;
+        },
+        drawLighting(c) {
+            D.drawWarmLampPool(c, 680, 220, 260, 145);
+            D.drawWarmLampPool(c, 240, 480, 175, 130);
+            D.drawWarmLampPool(c, 1120, 480, 175, 130);
+            // Cánh hoa hồng bay lung linh trong ngày cưới
+            const ev = window.getActiveWeddingPalaceEvent?.();
+            if (ev) {
+                for (let i = 0; i < 26; i++) {
+                    const px = (i * 97 + tickCount * (0.45 + (i % 3) * 0.18)) % 1320 + 20;
+                    const py = (i * 63 + tickCount * (0.55 + (i % 4) * 0.15)) % 820 + 70;
+                    const col = i % 3 === 0 ? '#ff6f9c' : (i % 3 === 1 ? '#ffe082' : '#ffffff');
+                    pRect(c, Math.round(px), Math.round(py), 5, 4, col);
+                }
+            }
+        },
+        getInteractables() {
+            const ev = window.getActiveWeddingPalaceEvent?.();
+            const items = [
+                {
+                    id: 'wedding_reception', type: 'SHOP_COUNTER', x: 244, y: 312, radius: 122,
+                    clickRect: { x: 116, y: 170, w: 256, h: 125 },
+                    hintX: 244, hintY: 156, hint: '📋 Chị Hạnh [E]',
+                    label: '📋 Quầy Chị Hạnh · Nhấn [E] xem tiến độ tình cảm NPC, lịch cưới & đặt tiệc cưới',
+                    action: () => window.openWeddingPlannerModal?.()
+                },
+                {
+                    id: 'wedding_stage', type: 'SHOP_PROP', x: 680, y: 314, radius: 135,
+                    clickRect: { x: 468, y: 124, w: 424, h: 170 },
+                    hintX: 680, hintY: 114,
+                    hint: ev?.type === 'PLAYER' ? '💍 Cử hành hôn lễ [E]' : (ev?.type === 'NPC' ? '💐 Chúc phúc [E]' : '💐 Lễ đài [E]'),
+                    label: ev?.type === 'PLAYER'
+                        ? '💍 Lễ Đài Hôn Lễ · Nhấn [E] cử hành hôn lễ cùng bạn đời trước đông đủ khách mời!'
+                        : (ev?.type === 'NPC'
+                            ? `💐 Lễ Đài ${ev.coupleTitle} · Nhấn [E] chúc phúc & xem nghi thức tung hoa!`
+                            : '💐 Sân Khấu Tiệc Cưới Hoa Hồng · Nơi diễn ra các hôn lễ sang trọng của Sài Gòn'),
+                    action: () => window.handleWeddingPalaceStageAction?.()
+                },
+                {
+                    id: 'wedding_catering', type: 'SHOP_PROP', x: 1116, y: 312, radius: 122,
+                    clickRect: { x: 988, y: 170, w: 256, h: 125 },
+                    hintX: 1116, hintY: 156,
+                    hint: ev?.type === 'NPC' ? '☕ Pha tiệc [E]' : '☕ Quầy Bar [E]',
+                    label: ev?.type === 'NPC'
+                        ? '☕ Quầy Đồ Uống Tiệc Cưới · Nhấn [E] nhận kèo pha cà phê/trà đãi khách tiệc cưới (+Thưởng lớn!)'
+                        : '☕ Quầy Bar Tiệc Cưới · Vào ngày cưới NPC, bạn có thể nhận kèo pha chế đãi tiệc kiếm thưởng lớn!',
+                    action: () => window.handleWeddingPalaceCateringAction?.()
+                },
+                {
+                    id: 'wedding_gift_box', type: 'SHOP_PROP', x: 518, y: 786, radius: 105,
+                    clickRect: { x: 462, y: 710, w: 112, h: 64 },
+                    hintX: 518, hintY: 696,
+                    hint: ev?.type === 'NPC' ? '💌 Mừng cưới [E]' : '💌 Thùng mừng [E]',
+                    label: ev?.type === 'NPC'
+                        ? `💌 Thùng Tiền Mừng · Nhấn [E] bỏ phong bì 500.000đ mừng cưới ${ev.coupleTitle} (+60 Thân thiết cả 2 & +6 Tiếng tăm!)`
+                        : '💌 Bàn Đón Khách & Thùng Tiền Mừng Cưới',
+                    action: () => window.handleWeddingPalaceGiftAction?.()
+                }
+            ];
+            return items;
+        }
+    });
 })();

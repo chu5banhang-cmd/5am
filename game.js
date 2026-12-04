@@ -76,31 +76,62 @@ let showSettingsModal = false;
 let showHandbookModal = false;
 let handbookTab = 'guide';
 let needsFirstSaveSlotChoice = false;
-let masterVolume = 0.7;
+let masterVolume = 1.0;
+let bgmVolume = 0.7;
+let sfxVolume = 0.7;
+let lastNonZeroBgmVolume = 0.7;
+let lastNonZeroSfxVolume = 0.7;
+let activeSettingsSlider = null;
 let settingAudioContext = null;
 try {
-    const savedVolumeText = localStorage.getItem('5am.masterVolume');
-    const savedVolume = savedVolumeText === null ? NaN : Number(savedVolumeText);
-    if (Number.isFinite(savedVolume)) masterVolume = Math.max(0, Math.min(1, savedVolume));
+    const legacyText = localStorage.getItem('5am.masterVolume');
+    const legacyVal = legacyText === null ? NaN : Number(legacyText);
+    const savedBgmText = localStorage.getItem('5am.bgmVolume');
+    const savedSfxText = localStorage.getItem('5am.sfxVolume');
+    const savedBgm = savedBgmText === null ? legacyVal : Number(savedBgmText);
+    const savedSfx = savedSfxText === null ? legacyVal : Number(savedSfxText);
+    if (Number.isFinite(savedBgm)) bgmVolume = Math.max(0, Math.min(1, savedBgm));
+    if (Number.isFinite(savedSfx)) sfxVolume = Math.max(0, Math.min(1, savedSfx));
+    if (bgmVolume > 0) lastNonZeroBgmVolume = bgmVolume;
+    if (sfxVolume > 0) lastNonZeroSfxVolume = sfxVolume;
 } catch (_) {}
-if (window.GameAudio) GameAudio.setVolume(masterVolume);
+if (window.GameAudio) {
+    GameAudio.setVolume(masterVolume);
+    GameAudio.setBgmVolume(bgmVolume);
+    GameAudio.setSfxVolume(sfxVolume);
+}
+
+function setBgmVolume(value) {
+    bgmVolume = Math.max(0, Math.min(1, Number(value) || 0));
+    if (bgmVolume > 0.01) lastNonZeroBgmVolume = bgmVolume;
+    introVideo.volume = bgmVolume;
+    introVideo.muted = bgmVolume === 0;
+    if (window.GameAudio) GameAudio.setBgmVolume(bgmVolume);
+    try { localStorage.setItem('5am.bgmVolume', String(bgmVolume)); } catch (_) {}
+}
+
+function setSfxVolume(value) {
+    sfxVolume = Math.max(0, Math.min(1, Number(value) || 0));
+    if (sfxVolume > 0.01) lastNonZeroSfxVolume = sfxVolume;
+    if (window.GameAudio) GameAudio.setSfxVolume(sfxVolume);
+    try { localStorage.setItem('5am.sfxVolume', String(sfxVolume)); } catch (_) {}
+}
 
 function setMasterVolume(value) {
-    masterVolume = Math.max(0, Math.min(1, Number(value) || 0));
-    introVideo.volume = masterVolume;
-    introVideo.muted = masterVolume === 0;
-    if (window.GameAudio) GameAudio.setVolume(masterVolume);
-    try { localStorage.setItem('5am.masterVolume', String(masterVolume)); } catch (_) {}
+    const v = Math.max(0, Math.min(1, Number(value) || 0));
+    setBgmVolume(v);
+    setSfxVolume(v);
 }
 
 function previewSettingSound() {
     if (window.GameAudio) {
         GameAudio.unlock();
-        GameAudio.setVolume(masterVolume);
+        GameAudio.setBgmVolume(bgmVolume);
+        GameAudio.setSfxVolume(sfxVolume);
         GameAudio.playCoin();
         return;
     }
-    if (masterVolume <= 0) return;
+    if (sfxVolume <= 0) return;
     try {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
         if (!AudioContextClass) return;
@@ -113,7 +144,7 @@ function previewSettingSound() {
         oscillator.frequency.setValueAtTime(740, now);
         oscillator.frequency.exponentialRampToValueAtTime(520, now + 0.11);
         gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(0.045 * masterVolume, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.045 * sfxVolume, now + 0.012);
         gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
         oscillator.connect(gain);
         gain.connect(settingAudioContext.destination);
@@ -144,8 +175,8 @@ let playerConfig = {
 const introVideo = document.createElement('video');
 introVideo.src = 'intro.mp4';
 introVideo.preload = 'auto';
-introVideo.muted = masterVolume === 0;
-introVideo.volume = masterVolume;
+introVideo.muted = bgmVolume === 0;
+introVideo.volume = bgmVolume;
 introVideo.playsInline = true;
 let introPlaybackFailed = false;
 introVideo.addEventListener('ended', finishIntro);
@@ -1093,14 +1124,18 @@ let keys = {
 };
 
 function isAnyModalOpen() {
-    return !!(showBusRoutes || busScene || grandOpeningScene || showYearSummaryModal || yearTwo.showTrailer || showTVModal || showPCModal || showHandbookModal || showDeliveryModal || showManagementModal || showBankModal || showGarage || showShopMenu || showFestivalPanel || showWallCalendar || showNPCSchedule || showMapModal || selectedRentalModal || showMarketModal || showBrewModal || showSleepSummaryModal || activeDialogueNPC || window.GameInteriors?.isWardrobeOpen());
+    return !!(showSettingsModal || showWeddingPlannerModal || weddingInvitationPopup || showBusRoutes || busScene || grandOpeningScene || showYearSummaryModal || yearTwo.showTrailer || showTVModal || showPCModal || showHandbookModal || showDeliveryModal || showManagementModal || showBankModal || showGarage || showShopMenu || showFestivalPanel || showWallCalendar || showNPCSchedule || showMapModal || selectedRentalModal || showMarketModal || showBrewModal || showSleepSummaryModal || activeDialogueNPC || window.GameInteriors?.isWardrobeOpen());
 }
 
 function isTimePausedModalOpen() {
-    return !!(showBusRoutes || busScene || grandOpeningScene || showYearSummaryModal || yearTwo.showTrailer || showTVModal || showPCModal || showHandbookModal || showDeliveryModal || showManagementModal || showBankModal || showGarage || showShopMenu || showFestivalPanel || showWallCalendar || showNPCSchedule || showMapModal || selectedRentalModal || showMarketModal || showSleepSummaryModal || activeDialogueNPC || window.GameInteriors?.isWardrobeOpen());
+    return !!(showSettingsModal || showWeddingPlannerModal || weddingInvitationPopup || showBusRoutes || busScene || grandOpeningScene || showYearSummaryModal || yearTwo.showTrailer || showTVModal || showPCModal || showHandbookModal || showDeliveryModal || showManagementModal || showBankModal || showGarage || showShopMenu || showFestivalPanel || showWallCalendar || showNPCSchedule || showMapModal || selectedRentalModal || showMarketModal || showSleepSummaryModal || activeDialogueNPC || window.GameInteriors?.isWardrobeOpen());
 }
 
 function closeAllModals() {
+    showSettingsModal = false;
+    showWeddingPlannerModal = false;
+    weddingInvitationPopup = null;
+    activeSettingsSlider = null;
     showBusRoutes = false;
     showTVModal = false;
     showPCModal = false;
@@ -1199,11 +1234,35 @@ window.addEventListener('keydown', function (e) {
         }
         if (showSettingsModal && (low === 'q' || e.key === 'Escape')) {
             showSettingsModal = false;
+            activeSettingsSlider = null;
+            GameAudio?.playModalClose();
             return;
         }
     }
 
     if (currentGameState === GAME_STATES.PLAYING_STREET || currentGameState === GAME_STATES.PLAYING_HOME) {
+        if (showSettingsModal) {
+            if (low === 'q' || e.key === 'Escape') {
+                showSettingsModal = false;
+                activeSettingsSlider = null;
+                GameAudio?.playModalClose();
+            }
+            return;
+        }
+        if (weddingInvitationPopup) {
+            if (low === 'q' || low === 'e' || e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+                weddingInvitationPopup = null;
+                GameAudio?.playClick();
+            }
+            return;
+        }
+        if (showWeddingPlannerModal) {
+            if (low === 'q' || e.key === 'Escape') {
+                showWeddingPlannerModal = false;
+                GameAudio?.playModalClose();
+            }
+            return;
+        }
         if (showSleepSummaryModal) {
             if (e.repeat) return;
             if (!sleepForcedByMidnight && (e.key === 'Escape' || low === 'q')) {
@@ -1712,6 +1771,7 @@ function checkNPCFriendshipMilestone(npc) {
         addScreenPopup(500, 396, `✨ Học món Signature: ${sig.icon} ${sig.name}!`, "#f0b643");
         showToast(`✨ ${npc.name} vừa truyền dạy món Signature [${sig.icon} ${sig.name}] (+2 Danh tiếng)!`, 320);
     }
+    trySendPendingWeddingInviteForNpc(npc);
 }
 
 function recordChapterAction(action, amount = 1) {
@@ -2679,16 +2739,389 @@ const marriageProfiles = {
     y_ta_ngoc_han: [4500000, 2], bac_si_tuan: [7500000, 1]
 };
 const engagementRingPrice = 3500000;
-const weddingVenuePrice = 8000000;
+const weddingVenuePrice = 8000000;      // Gói 1: Rạp Sân Vườn Công Viên
+const weddingPalacePrice = 16000000;    // Gói 2: Đại Sảnh Nhà Hàng Tiệc Cưới Hoa Hồng
 const relationshipDaysRequired = 60;
+const NPC_WEDDING_INVITE_FRIENDSHIP = 40;
+const PLAYER_WEDDING_GUEST_FRIENDSHIP = 35;
 let hasEngagementRing = false;
 let engagedNPC = null;
 let spouse = null;
 let weddingDay = null;
+let weddingVenue = 'PARK'; // 'PARK' | 'PALACE'
 let spouseBusinessFund = 0;
+let showWeddingPlannerModal = false;
+let weddingPlannerMode = 'HALL'; // 'PROPOSAL' | 'HALL'
+let weddingInvitationPopup = null;
+
+// ============================================================================
+// HỆ THỐNG 6 CẶP ĐÔI NPC TỰ YÊU ĐƯƠNG, HẸN HÒ, GỬI THIỆP MỜI & KẾT HÔN
+// ============================================================================
+const NPC_COUPLES = [
+    { id: 'be_ut_anh_hung', members: ['be_ut', 'anh_hung'], shortLabel: 'Bé Út & Hưng', title: 'Bé Út & Anh Hưng', dateDay: 18, engageDay: 38, dateZone: 'HOME_STREET', dateX: 615, dateY: 458 },
+    { id: 'phuong_vy_duc_anh', members: ['phuong_vy', 'duc_anh'], shortLabel: 'Vy & Đức Anh', title: 'Phương Vy & Đức Anh', dateDay: 30, engageDay: 55, dateZone: 'BETTER_STREET', dateX: 830, dateY: 460 },
+    { id: 'thao_nhi_lam', members: ['thao_nhi', 'nhiep_anh_lam'], shortLabel: 'Nhi & Lâm', title: 'Thảo Nhi & Lâm', dateDay: 45, engageDay: 72, dateZone: 'PARK', dateX: 785, dateY: 912 },
+    { id: 'ngoc_han_tuan', members: ['y_ta_ngoc_han', 'bac_si_tuan'], shortLabel: 'Hân & BS Tuấn', title: 'Ngọc Hân & Bác Sĩ Tuấn', dateDay: 60, engageDay: 88, dateZone: 'BETTER_STREET', dateX: 725, dateY: 970 },
+    { id: 'bao_ngoc_hoang', members: ['bao_ngoc', 'sep_hoang'], shortLabel: 'Ngọc & Sếp Hoàng', title: 'Bảo Ngọc & Trưởng Phòng Hoàng', dateDay: 78, engageDay: 112, dateZone: 'OFFICE_DISTRICT', dateX: 740, dateY: 462 },
+    { id: 'ky_duyen_dj_ken', members: ['ky_duyen', 'dj_ken'], shortLabel: 'Duyên & DJ Ken', title: 'Kỳ Duyên & DJ Ken', dateDay: 95, engageDay: 132, dateZone: 'DISTRICT_1', dateX: 825, dateY: 462 }
+];
+
+function createDefaultNpcCoupleStates() {
+    const out = {};
+    NPC_COUPLES.forEach((c) => {
+        out[c.id] = {
+            stage: 0,           // 0: Thầm thích, 1: Hẹn hò, 2: Đính hôn (chờ cưới), 3: Đã kết hôn
+            progress: 0,
+            weddingDay: null,
+            invitedPlayer: false,
+            giftGiven: false,
+            blessed: false,
+            catered: false
+        };
+    });
+    return out;
+}
+
+let npcCoupleStates = createDefaultNpcCoupleStates();
+
+function getCoupleByNpcId(npcId) {
+    if (!npcId) return null;
+    return NPC_COUPLES.find((c) => c.members.includes(npcId)) || null;
+}
+
+function getCoupleState(coupleOrId) {
+    const id = typeof coupleOrId === 'string' ? coupleOrId : coupleOrId?.id;
+    if (!id) return null;
+    if (!npcCoupleStates[id]) {
+        npcCoupleStates[id] = {
+            stage: 0, progress: 0, weddingDay: null,
+            invitedPlayer: false, giftGiven: false, blessed: false, catered: false
+        };
+    }
+    return npcCoupleStates[id];
+}
+
+function getCoupleNPCs(couple) {
+    if (!couple) return [];
+    return couple.members.map((id) => storyNPCs.find((n) => n.id === id)).filter(Boolean);
+}
+
+function isNpcCloseToPlayer(npc, threshold = NPC_WEDDING_INVITE_FRIENDSHIP) {
+    if (!npc) return false;
+    return (npc.friendship || 0) >= threshold || (npc.relationshipDays || 0) >= 6;
+}
+
+function isCouplePausedByPlayer(couple) {
+    if (!couple) return false;
+    const members = getCoupleNPCs(couple);
+    return members.some((n) => {
+        if (spouse === n || engagedNPC === n) return true;
+        const canDate = Boolean(n.romancePartnerId) && n.genderIndex !== playerConfig.genderIndex;
+        // Bảo vệ crush: từ 5 tim (30 ngày) hoặc thân thiết >= 120 sẽ tạm dừng cặp đôi NPC
+        if (canDate && ((n.relationshipDays || 0) >= 30 || (n.friendship || 0) >= 120)) return true;
+        return false;
+    });
+}
+
+function scheduleSafeWeddingDay(baseDay, excludeCoupleId = null) {
+    let candidate = Math.max(playerStats.day + 2, Number(baseDay) || (playerStats.day + 2));
+    for (let guard = 0; guard < 40; guard++) {
+        const yearNum = Math.floor((candidate - 1) / GAME_CONFIG.TIME.DAYS_PER_YEAR) + 1;
+        const dayOfYr = ((candidate - 1) % GAME_CONFIG.TIME.DAYS_PER_YEAR) + 1;
+        const hitsFestival = yearNum === playerStats.year && yearFestivals.some((f) => f.day === dayOfYr);
+        const hitsPlayerWedding = weddingDay !== null && weddingDay === candidate;
+        const hitsOtherCouple = NPC_COUPLES.some((c) => c.id !== excludeCoupleId && getCoupleState(c)?.weddingDay === candidate);
+        if (!hitsFestival && !hitsPlayerWedding && !hitsOtherCouple) return candidate;
+        candidate++;
+    }
+    return candidate;
+}
+
+function trySendPendingWeddingInviteForNpc(npc) {
+    if (!npc) return;
+    const couple = getCoupleByNpcId(npc.id);
+    if (!couple) return;
+    const st = getCoupleState(couple);
+    if (st.stage !== 2 || st.invitedPlayer || !st.weddingDay || st.weddingDay < playerStats.day) return;
+    const members = getCoupleNPCs(couple);
+    if (members.some((m) => isNpcCloseToPlayer(m, NPC_WEDDING_INVITE_FRIENDSHIP))) {
+        st.invitedPlayer = true;
+        weddingInvitationPopup = {
+            couple,
+            weddingDay: st.weddingDay,
+            senderName: npc.name
+        };
+        GameAudio?.playUnlock();
+        showToast(`💌 ${couple.title} vừa gửi thiệp mời đám cưới ngày ${tailoringPickupDate(st.weddingDay)}! Đã ghi chú lên Lịch treo tường.`, 340);
+    }
+}
+
+function advanceNPCCouplesForNewDay() {
+    let newInviteCouple = null;
+    NPC_COUPLES.forEach((couple) => {
+        const st = getCoupleState(couple);
+        const members = getCoupleNPCs(couple);
+        if (members.length < 2) return;
+
+        // Nếu đã qua ngày cưới của cặp NPC -> chính thức thành vợ chồng!
+        if (st.stage === 2 && st.weddingDay !== null && playerStats.day > st.weddingDay) {
+            st.stage = 3;
+            businessNews.push(`💒 ${couple.title} vừa tổ chức hôn lễ trọn vẹn tại Nhà Hàng Tiệc Cưới Hoa Hồng!`);
+            return;
+        }
+        if (st.stage >= 2) return;
+        if (isCouplePausedByPlayer(couple)) return;
+
+        st.progress = Math.max(st.progress + 1, Math.min(playerStats.day, st.progress + 1));
+
+        if (st.stage === 0 && st.progress >= couple.dateDay) {
+            st.stage = 1;
+            businessNews.push(`💕 Chuyện phố Sài Gòn: ${couple.title} đã bắt đầu hẹn hò cùng nhau!`);
+        } else if (st.stage === 1 && st.progress >= couple.engageDay) {
+            st.stage = 2;
+            st.weddingDay = scheduleSafeWeddingDay(playerStats.day + 4, couple.id);
+            const playerIsClose = members.some((m) => isNpcCloseToPlayer(m, NPC_WEDDING_INVITE_FRIENDSHIP));
+            if (playerIsClose) {
+                st.invitedPlayer = true;
+                newInviteCouple = { couple, weddingDay: st.weddingDay, senderName: members[0].name };
+                businessNews.push(`💌 ${couple.title} đã mang thiệp mời đám cưới ngày ${tailoringPickupDate(st.weddingDay)} (đã ghi lên Lịch)!`);
+            } else {
+                st.invitedPlayer = false;
+                businessNews.push(`💍 ${couple.title} đã đặt lịch cưới ngày ${tailoringPickupDate(st.weddingDay)} tại Nhà Hàng Tiệc Cưới Hoa Hồng.`);
+            }
+        }
+    });
+    if (newInviteCouple) {
+        weddingInvitationPopup = newInviteCouple;
+        GameAudio?.playUnlock();
+    }
+}
+
+function getPlayerWeddingGuests() {
+    const excluded = new Set([spouse?.id, engagedNPC?.id].filter(Boolean));
+    const closeFriends = storyNPCs
+        .filter((n) => !excluded.has(n.id) && isNpcCloseToPlayer(n, PLAYER_WEDDING_GUEST_FRIENDSHIP))
+        .sort((a, b) => (b.friendship || 0) - (a.friendship || 0));
+    // Luôn có tối thiểu 2 hàng xóm Hẻm 54 gần nhà đến chung vui nếu chưa kịp làm thân ai
+    if (closeFriends.length < 2) {
+        for (const fallbackId of ['chu_tu', 'my_linh', 'anh_phuc']) {
+            if (closeFriends.length >= 2) break;
+            const n = storyNPCs.find((x) => x.id === fallbackId);
+            if (n && !excluded.has(n.id) && !closeFriends.includes(n)) closeFriends.push(n);
+        }
+    }
+    return closeFriends;
+}
+
+function getNpcCoupleWeddingGuests(couple) {
+    const excluded = new Set(couple.members);
+    const friends = storyNPCs
+        .filter((n) => !excluded.has(n.id) && (isNpcCloseToPlayer(n, PLAYER_WEDDING_GUEST_FRIENDSHIP) || n.zone === couple.dateZone))
+        .sort((a, b) => {
+            const aClose = isNpcCloseToPlayer(a, PLAYER_WEDDING_GUEST_FRIENDSHIP) ? 1 : 0;
+            const bClose = isNpcCloseToPlayer(b, PLAYER_WEDDING_GUEST_FRIENDSHIP) ? 1 : 0;
+            if (bClose !== aClose) return bClose - aClose;
+            return (b.friendship || 0) - (a.friendship || 0);
+        });
+    return friends;
+}
+
+function getActiveNpcWeddingToday() {
+    if (playerStats.hour < 9 || playerStats.hour >= 21) return null;
+    for (const couple of NPC_COUPLES) {
+        const st = getCoupleState(couple);
+        if (st.stage === 2 && st.weddingDay === playerStats.day) {
+            return { couple, state: st };
+        }
+    }
+    return null;
+}
+
+function playerPalaceWeddingAvailable() {
+    return weddingVenue === 'PALACE' && Boolean(engagedNPC) && weddingDay !== null &&
+        playerStats.day >= weddingDay && playerStats.hour >= 9 && playerStats.hour < 21;
+}
+
+function getActiveWeddingPalaceEvent() {
+    if (playerPalaceWeddingAvailable()) {
+        const guests = getPlayerWeddingGuests();
+        const playerActor = {
+            name: playerConfig.name,
+            genderIndex: playerConfig.genderIndex,
+            look: null
+        };
+        return {
+            type: 'PLAYER',
+            coupleTitle: `${playerConfig.name} & ${engagedNPC.name}`,
+            coupleActors: [playerActor, engagedNPC],
+            guests,
+            guestCount: guests.length
+        };
+    }
+    const npcWed = getActiveNpcWeddingToday();
+    if (npcWed) {
+        const actors = getCoupleNPCs(npcWed.couple);
+        const guests = getNpcCoupleWeddingGuests(npcWed.couple);
+        return {
+            type: 'NPC',
+            couple: npcWed.couple,
+            state: npcWed.state,
+            coupleTitle: npcWed.couple.title,
+            coupleActors: actors,
+            guests,
+            guestCount: guests.length
+        };
+    }
+    return null;
+}
+
+function openWeddingPlannerModal(mode = 'HALL') {
+    closeAllModals();
+    weddingPlannerMode = mode;
+    showWeddingPlannerModal = true;
+    GameAudio?.playModalOpen();
+}
+
+function bookPlayerWedding(venue) {
+    if (!engagedNPC || spouse) {
+        showToast('💍 Bạn cần cầu hôn thành công trước khi đặt lịch cưới!', 220);
+        return;
+    }
+    if (houseLevel < 1) {
+        GameAudio?.playError();
+        showToast('🏠 Hãy nâng cấp Nhà Phố Cấp 2 (12.000.000đ) ở Máy Tính tại nhà trước khi đặt tiệc cưới!', 300);
+        return;
+    }
+    if (weddingDay !== null) {
+        const place = weddingVenue === 'PALACE' ? 'Nhà Hàng Tiệc Cưới (Khu Biệt Thự)' : 'Công Viên';
+        showToast(`💒 Đã đặt lễ cưới tại ${place} ngày ${tailoringPickupDate(weddingDay)} (09:00–21:00)!`, 260);
+        return;
+    }
+    const price = venue === 'PALACE' ? weddingPalacePrice : weddingVenuePrice;
+    if (playerStats.money < price) {
+        GameAudio?.playError();
+        showToast(`💸 Cần ${price.toLocaleString('vi-VN')}đ để đặt gói tiệc này!`, 240);
+        return;
+    }
+    playerStats.money -= price;
+    weddingVenue = venue;
+    weddingDay = scheduleSafeWeddingDay(playerStats.day + 2);
+    showWeddingPlannerModal = false;
+    GameAudio?.playUnlock();
+    const guestCount = getPlayerWeddingGuests().length;
+    const placeName = venue === 'PALACE' ? 'Nhà Hàng Tiệc Cưới Hoa Hồng (Khu Biệt Thự)' : 'Quảng Trường Công Viên';
+    showToast(`💒 Đã đặt ${placeName} ngày ${tailoringPickupDate(weddingDay)} (09:00–21:00)! Dự kiến ${guestCount} khách thân thiết tới chung vui!`, 360);
+}
+
+function handleWeddingPalaceStageAction() {
+    const ev = getActiveWeddingPalaceEvent();
+    if (!ev) {
+        openWeddingPlannerModal('HALL');
+        return;
+    }
+    if (ev.type === 'PLAYER') {
+        completeWedding();
+        return;
+    }
+    if (ev.type === 'NPC') {
+        if (ev.state.blessed) {
+            showToast(`💐 Bạn đã chúc phúc cho ${ev.coupleTitle} rồi! Hãy thử bỏ phong bì hoặc pha nước đãi tiệc nhé!`, 220);
+            return;
+        }
+        ev.state.blessed = true;
+        const members = getCoupleNPCs(ev.couple);
+        members.forEach((m) => {
+            m.friendship = (m.friendship || 0) + 25;
+            checkNPCFriendshipMilestone(m);
+        });
+        addCityReputationPoints(4);
+        GameAudio?.playGrandOpeningCelebration();
+        addScreenPopup(500, 260, `💐 Tung hoa chúc phúc ${ev.coupleTitle}!`, '#e83b6e');
+        showToast(`💐 Cô dâu tung bó hoa rực rỡ giữa tiếng vỗ tay của ${ev.guestCount} khách mời! (+25 Thân thiết cả hai & +4 Tiếng tăm!)`, 320);
+    }
+}
+
+function handleWeddingPalaceGiftAction() {
+    const ev = getActiveWeddingPalaceEvent();
+    if (!ev || ev.type !== 'NPC') {
+        showToast('💌 Thùng tiền mừng cưới sẽ mở khi có hôn lễ diễn ra trong đại sảnh!', 210);
+        return;
+    }
+    if (ev.state.giftGiven) {
+        showToast(`✅ Bạn đã gửi phong bì mừng cưới cho ${ev.coupleTitle} rồi!`, 200);
+        return;
+    }
+    const giftMoney = 500000;
+    if (playerStats.money < giftMoney) {
+        GameAudio?.playError();
+        showToast('💸 Cần 500.000đ để bỏ phong bì mừng cưới!', 220);
+        return;
+    }
+    playerStats.money -= giftMoney;
+    ev.state.giftGiven = true;
+    const members = getCoupleNPCs(ev.couple);
+    members.forEach((m) => {
+        m.friendship = (m.friendship || 0) + 60;
+        checkNPCFriendshipMilestone(m);
+    });
+    const repRes = addCityReputationPoints(6);
+    GameAudio?.playCoin();
+    addScreenPopup(500, 320, '💌 +60 Thân thiết cả 2 · +6 Tiếng tăm!', '#f0b643');
+    showToast(`💌 Đã bỏ phong bì 500.000đ mừng cưới ${ev.coupleTitle}! Cả hai xúc động cảm ơn (+60 Thân thiết${repRes.levelDelta ? ' & +1 Danh tiếng TP' : ''})!`, 320);
+}
+
+function handleWeddingPalaceCateringAction() {
+    const ev = getActiveWeddingPalaceEvent();
+    if (!ev || ev.type !== 'NPC') {
+        showToast('☕ Quầy Bar Tiệc Cưới: Vào ngày cưới các cặp NPC, bạn có thể nhận kèo pha cà phê/trà đãi tiệc kiếm thưởng lớn!', 260);
+        return;
+    }
+    if (ev.state.catered) {
+        showToast(`✅ Bạn đã hoàn thành kèo pha nước đãi tiệc cho đám cưới ${ev.coupleTitle} rồi!`, 220);
+        return;
+    }
+    if (playerStats.energy < 18) {
+        GameAudio?.playError();
+        showToast('⚡ Cần ít nhất 18 Thể lực để pha chế đãi tiệc cưới!', 220);
+        return;
+    }
+    const hasOwnStock = (inventory.coffee || 0) >= 3 && (inventory.milk || 0) >= 2 && (inventory.fruit || 0) >= 2;
+    let supplyFee = 0;
+    if (hasOwnStock) {
+        consumeInventory('coffee', 3);
+        consumeInventory('milk', 2);
+        consumeInventory('fruit', 2);
+    } else {
+        supplyFee = 350000;
+    }
+    playerStats.energy = Math.max(0, playerStats.energy - 18);
+    ev.state.catered = true;
+    const grossReward = 1800000 + ev.guestCount * 100000;
+    const netReward = grossReward - supplyFee;
+    playerStats.money += netReward;
+    dailyReport.revenue += netReward;
+    totalRevenueEarned += netReward;
+    const repRes = addCityReputationPoints(10);
+    GameAudio?.playBrew();
+    setTimeout(() => GameAudio?.playCoin(), 240);
+    addScreenPopup(500, 300, `☕ +${netReward.toLocaleString('vi-VN')}đ (Tiệc Cưới!)`, '#2ecc71');
+    showToast(
+        `☕ Tuyệt đỉnh! Bạn đã pha trọn bàn cà phê & trà cam sả đãi ${ev.guestCount} khách tiệc cưới ${ev.coupleTitle}: lãi +${netReward.toLocaleString('vi-VN')}đ${supplyFee ? ' (đã trừ 350k nguyên liệu nhà hàng)' : ' (dùng kho nhà)'} & +10 Tiếng tăm${repRes.levelDelta ? ' (+1 Danh tiếng TP!)' : ''}!`,
+        360
+    );
+}
+
+window.getActiveWeddingPalaceEvent = getActiveWeddingPalaceEvent;
+window.openWeddingPlannerModal = openWeddingPlannerModal;
+window.handleWeddingPalaceStageAction = handleWeddingPalaceStageAction;
+window.handleWeddingPalaceGiftAction = handleWeddingPalaceGiftAction;
+window.handleWeddingPalaceCateringAction = handleWeddingPalaceCateringAction;
 
 function canRomance(npc) {
-    return Boolean(npc.romancePartnerId) && npc.genderIndex !== playerConfig.genderIndex;
+    if (!npc || !npc.romancePartnerId || npc.genderIndex === playerConfig.genderIndex) return false;
+    const couple = getCoupleByNpcId(npc.id);
+    if (couple && getCoupleState(couple).stage >= 2) return false;
+    return true;
 }
 
 function recordRelationshipDay(npc) {
@@ -2701,7 +3134,7 @@ function recordRelationshipDay(npc) {
 function relationshipAction(npc) {
     if (spouse === npc) return 'Đã kết hôn';
     if (spouse || (engagedNPC && engagedNPC !== npc) || !canRomance(npc)) return null;
-    if (engagedNPC === npc) return weddingDay === null ? 'Thuê rạp · 8.000.000đ' : 'Hẹn ' + tailoringPickupDate(weddingDay);
+    if (engagedNPC === npc) return weddingDay === null ? 'Đặt tiệc cưới (2 gói)' : 'Hẹn ' + tailoringPickupDate(weddingDay);
     return (npc.relationshipDays || 0) >= relationshipDaysRequired ? 'Cầu hôn' : null;
 }
 
@@ -2714,20 +3147,11 @@ function handleRelationshipAction(npc) {
     }
     if (engagedNPC === npc) {
         if (weddingDay !== null) {
-            showToast("Lễ cưới tại Công Viên lúc 09:00–21:00 · " + tailoringPickupDate(weddingDay));
+            const place = weddingVenue === 'PALACE' ? 'Nhà Hàng Tiệc Cưới (Khu Biệt Thự)' : 'Công Viên';
+            showToast(`💒 Lễ cưới tại ${place} lúc 09:00–21:00 · ${tailoringPickupDate(weddingDay)}`, 260);
             return;
         }
-        if (playerStats.money < weddingVenuePrice) {
-            showToast("Cần 8.000.000đ để thuê rạp cưới.");
-            return;
-        }
-        playerStats.money -= weddingVenuePrice;
-        weddingDay = playerStats.day + 2;
-        while (Math.floor((weddingDay - 1) / GAME_CONFIG.TIME.DAYS_PER_YEAR) + 1 === playerStats.year &&
-            yearFestivals.some((festival) => festival.day === (weddingDay - 1) % GAME_CONFIG.TIME.DAYS_PER_YEAR + 1)) {
-            weddingDay++;
-        }
-        showToast("Đã thuê rạp ở Công Viên · " + tailoringPickupDate(weddingDay) + ", 09:00–21:00.");
+        openWeddingPlannerModal('HALL');
         return;
     }
     if (!hasEngagementRing) {
@@ -2736,29 +3160,52 @@ function handleRelationshipAction(npc) {
     }
     hasEngagementRing = false;
     engagedNPC = npc;
-    showToast(npc.name + " đã đồng ý! Bấm Thuê rạp để đặt ngày cưới.");
+    GameAudio?.playUnlock();
+    showToast(`💍 ${npc.name} đã xúc động nhận lời cầu hôn! Chị Hạnh (Chủ Nhà Hàng Tiệc Cưới) vừa ghé tới hỏi đặt tiệc!`, 320);
+    // Ngay sau khi cầu hôn thành công, Chủ Nhà Hàng Tiệc Cưới tới hỏi muốn chọn gói tổ chức nào!
+    openWeddingPlannerModal('PROPOSAL');
 }
 
 function weddingAvailable() {
-    return currentZone === 'PARK' && engagedNPC && weddingDay !== null &&
+    return weddingVenue === 'PARK' && currentZone === 'PARK' && engagedNPC && weddingDay !== null &&
         playerStats.day >= weddingDay && playerStats.hour >= 9 && playerStats.hour < 21 &&
         !getTodayFestival();
 }
 
 function completeWedding() {
-    if (!weddingAvailable()) return;
+    const isPark = weddingAvailable();
+    const isPalace = playerPalaceWeddingAvailable() && window.GameInteriors?.getShopSceneId?.(indoorShop) === 'WEDDING_PALACE';
+    if (!isPark && !isPalace) return;
+    const isPalacePackage = weddingVenue === 'PALACE';
+    const guests = getPlayerWeddingGuests();
+    const giftPerGuest = isPalacePackage ? 550000 : 350000;
+    const guestGiftTotal = guests.length * giftPerGuest;
+    const repBonusPts = (isPalacePackage ? 16 : 8) + guests.length * 2;
+
     spouse = engagedNPC;
     engagedNPC = null;
     weddingDay = null;
     closeAllModals();
+    playerStats.money += guestGiftTotal;
+    addCityReputationPoints(repBonusPts);
+    GameAudio?.playGrandOpeningCelebration();
+
     const [capital] = marriageProfiles[spouse.id];
+    const venueTag = isPalacePackage ? 'Đại Sảnh Hoa Hồng' : 'Công Viên';
     if (Object.keys(rentedProperties).length) {
         playerStats.money += capital;
-        showToast(`💍 Đã cưới ${spouse.name}! Góp ${capital.toLocaleString('vi-VN')}đ vào quán.`, 300);
+        showToast(
+            `💍 Chúc mừng hôn lễ ${playerConfig.name} & ${spouse.name} tại ${venueTag}! Có ${guests.length} khách thân dự tiệc (tiền mừng +${guestGiftTotal.toLocaleString('vi-VN')}đ) & bạn đời góp ${capital.toLocaleString('vi-VN')}đ!`,
+            420
+        );
     } else {
         spouseBusinessFund = capital;
-        showToast(`💍 Đã cưới ${spouse.name}! Phụ bán xe và dành ${capital.toLocaleString('vi-VN')}đ để thuê quán.`, 300);
+        showToast(
+            `💍 Chúc mừng hôn lễ ${playerConfig.name} & ${spouse.name} tại ${venueTag}! Có ${guests.length} khách thân dự tiệc (tiền mừng +${guestGiftTotal.toLocaleString('vi-VN')}đ) & dành ${capital.toLocaleString('vi-VN')}đ thuê quán!`,
+            420
+        );
     }
+    addScreenPopup(500, 270, `💒 HÔN LỄ TRỌN VẸN! (${guests.length} khách mời)`, '#e83b6e');
 }
 
 const shopMenus = [
@@ -3039,13 +3486,14 @@ function getShopHours(title, rental) {
     if (/BÁNH|CHỢ KÊNH|HỦ TIẾU|TIỆM CÁ|TIỆM GẠO/.test(title)) return [5, 18];
     if (/XE ĐẠP/.test(title)) return [6, 19];
     if (/BỆNH VIỆN/.test(title)) return [0, 999];
+    if (/TIỆC CƯỚI/.test(title)) return [8, 22];
     if (/NGÂN HÀNG|CAO ỐC|VĂN PHÒNG/.test(title)) return [8, 17];
     return [8, 20];
 }
 
 function getShopClosedDays(title, rental) {
     if (rental) return [];
-    if (/BỆNH VIỆN|XE ĐẠP/.test(title)) return [];
+    if (/BỆNH VIỆN|XE ĐẠP|TIỆC CƯỚI/.test(title)) return [];
     if (title.includes("CÔ BA")) return [2];                       // Nghỉ Thứ 4 (như Pierre's Stardew!)
     if (/TẠP HÓA VEN KÊNH/.test(title)) return [0];                // Nghỉ Thứ 2 (lệch với Cô Ba!)
     if (/QUÁN ĂN SÁNG|SỬA XE|SHOWROOM|TIỆM GẠO|HỦ TIẾU|TIỆM CÁ|TIỆM CHÈ/.test(title)) return [6]; // Nghỉ Chủ Nhật
@@ -5711,8 +6159,25 @@ for (const zid of ['VILLAS', 'CANAL_MARKET']) {
         villasOnAvenue.forEach(([name, color], index) => {
             drawVilla(c, 35 + index * 280, 58 + (index % 2) * 22, 240, name, color);
         });
-        drawVilla(c, 345, 825, 282, "BIỆT THỰ VƯỜN MÂY", "#dcd3b7");
-        drawVilla(c, 1395, 825, 282, "BIỆT THỰ TRÚC", "#d3d9bb");
+        drawVilla(c, 65, 825, 260, "BIỆT THỰ VƯỜN MÂY", "#dcd3b7");
+        drawVilla(c, 1660, 825, 260, "BIỆT THỰ TRÚC", "#d3d9bb");
+
+        // Nhà Hàng Tiệc Cưới Hoa Hồng sang trọng ngay Đại lộ Khu Biệt Thự (bên phải đường dọc x=920..1080)
+        drawFreestandingBuilding(c, zid, 1125, 810, 430, 190, {
+            wallCol: "#fff4e6", wallDark: "#e6cfba",
+            awning1: "#b83b64", awning2: "#fff2d6",
+            title: "💒 NHÀ HÀNG TIỆC CƯỚI HOA HỒNG",
+            subTitle: "Đại Sảnh Hôn Lễ · Khu Biệt Thự",
+            signBg: "#8c2344", signBorder: "#f0c869"
+        });
+        // Thảm đỏ, cổng hoa hồng & chậu hoa cưới sang trọng trước cửa đại sảnh
+        pOutlinedRect(c, 1296, 1000, 88, 36, "#b82547", "#f0c869");
+        pRect(c, 1304, 1002, 72, 32, "#cf2e54");
+        for (const [fx, fy] of [[1262, 1002], [1394, 1002], [1142, 1002], [1518, 1002]]) {
+            pOutlinedRect(c, fx, fy + 10, 22, 18, "#fff4e6", "#8c5338");
+            pRect(c, fx + 3, fy + 2, 16, 10, "#e84a76");
+            pRect(c, fx + 7, fy, 8, 6, "#ffe599");
+        }
 
         // Xe hơi & xe máy sang trọng đậu dọc đường Khu Biệt Thự
         const drawParkedCar = (px, py, bodyCol, roofCol) => {
@@ -5959,8 +6424,8 @@ function confirmStartNextDay() {
     }
     ensureChapterProgress(true);
 
-    if (weddingDay !== null && playerStats.day >= weddingDay && getTodayFestival()) {
-        weddingDay = playerStats.day + 1;
+    if (weddingDay !== null && weddingVenue === 'PARK' && playerStats.day >= weddingDay && getTodayFestival()) {
+        weddingDay = scheduleSafeWeddingDay(playerStats.day + 1);
     }
 
     // Cập nhật thời tiết hôm nay & dự báo ngày mai + biến cố thị trường
@@ -6037,6 +6502,7 @@ function confirmStartNextDay() {
     regularContractPaid = false;
 
     settleBusinesses();
+    advanceNPCCouplesForNewDay();
     if (idleRepPenaltyMsg) {
         businessNews.push(idleRepPenaltyMsg);
     }
@@ -6672,14 +7138,33 @@ function getNPCDialogues(npc) {
     }
 
     if (engagedNPC === npc) {
+        const placeName = weddingVenue === 'PALACE' ? 'Nhà Hàng Tiệc Cưới Hoa Hồng (Khu Biệt Thự)' : 'Quảng Trường Công Viên';
         lines.unshift(
             isPlayerBirthday
                 ? `🎂 Sinh nhật vui vẻ nhé ${playerConfig.name}! Món quà tuyệt nhất năm nay chắc chắn là đám cưới sắp tới của tụi mình rồi!`
                 : (weddingDay !== null
-                    ? `Chỉ còn ít hôm nữa là tới ngày cưới (${tailoringPickupDate(weddingDay)}) tại Công Viên rồi, hồi hộp quá đi mất!`
-                    : "Mình đã nhận nhẫn rồi đó nha! Khi nào gom đủ 8 triệu thuê rạp cưới thì báo mình biết nhé.")
+                    ? `Chỉ còn ít hôm nữa là tới ngày cưới (${tailoringPickupDate(weddingDay)}) tại ${placeName} rồi, hồi hộp quá đi mất!`
+                    : "Mình đã nhận nhẫn rồi đó nha! Khi nào muốn đặt tiệc ở Công Viên (8tr) hoặc Nhà Hàng Tiệc Cưới (16tr) thì báo mình hoặc ghé gặp Chị Hạnh nhé.")
         );
         return lines;
+    }
+
+    const npcCouple = getCoupleByNpcId(npc.id);
+    if (npcCouple) {
+        const cState = getCoupleState(npcCouple);
+        const partnerObj = storyNPCs.find((n) => n.id === npc.romancePartnerId);
+        const partnerName = partnerObj ? partnerObj.name : 'người ấy';
+        if (cState.stage === 3) {
+            lines.unshift(`Từ ngày tổ chức hôn lễ với ${partnerName} ở Nhà Hàng Tiệc Cưới Hoa Hồng, mỗi buổi sáng Sài Gòn thấy vui hẳn!`);
+        } else if (cState.stage === 2) {
+            lines.unshift(
+                cState.invitedPlayer
+                    ? `💌 Tụi mình với ${partnerName} sắp cưới vào ${tailoringPickupDate(cState.weddingDay)} tại Nhà Hàng Tiệc Cưới (Khu Biệt Thự) đó! Mình đã gửi thiệp mời rồi, nhớ đến chung vui nhé!`
+                    : `💍 Mình và ${partnerName} vừa đính hôn và đặt sảnh cưới ngày ${tailoringPickupDate(cState.weddingDay)} ở Khu Biệt Thự rồi! Thân với tụi mình thêm chút nữa tụi mình gửi thiệp mời liền nha!`
+            );
+        } else if (cState.stage === 1) {
+            lines.unshift(`💕 Dạo này mình với ${partnerName} hay đi chơi buổi chiều tối cùng nhau lắm, nói chuyện hợp ghê luôn!`);
+        }
     }
 
     if (isPlayerBirthday) {
@@ -7546,15 +8031,15 @@ canvas.addEventListener('click', function (event) {
             return;
         }
         if (showSettingsModal) {
-            if (mouseX >= 407 && mouseX <= 593 && mouseY >= 431 && mouseY <= 473) {
-                showSettingsModal = false;
-            } else if (mouseX >= 342 && mouseX <= 658 && mouseY >= 280 && mouseY <= 314) {
-                setMasterVolume((Math.max(360, Math.min(640, mouseX)) - 360) / 280);
-            } else if (mouseX >= 338 && mouseX <= 484 && mouseY >= 363 && mouseY <= 408) {
-                setMasterVolume(masterVolume > 0 ? 0 : 0.7);
-            } else if (mouseX >= 516 && mouseX <= 662 && mouseY >= 363 && mouseY <= 408) {
-                previewSettingSound();
-            }
+            handleSettingsModalClick(mouseX, mouseY);
+            return;
+        }
+        if (weddingInvitationPopup) {
+            handleWeddingInvitationClick(mouseX, mouseY);
+            return;
+        }
+        if (showWeddingPlannerModal) {
+            handleWeddingPlannerClick(mouseX, mouseY);
             return;
         }
         if (mouseX >= 842 && mouseX <= 978 && mouseY >= 22 && mouseY <= 58) {
@@ -7700,6 +8185,18 @@ canvas.addEventListener('click', function (event) {
             return;
         }
 
+        if (showSettingsModal) {
+            handleSettingsModalClick(mouseX, mouseY);
+            return;
+        }
+        if (weddingInvitationPopup) {
+            handleWeddingInvitationClick(mouseX, mouseY);
+            return;
+        }
+        if (showWeddingPlannerModal) {
+            handleWeddingPlannerClick(mouseX, mouseY);
+            return;
+        }
         if (showHandbookModal) {
             handleHandbookModalClick(mouseX, mouseY);
             return;
@@ -7708,7 +8205,19 @@ canvas.addEventListener('click', function (event) {
             handleDeliveryModalClick(mouseX, mouseY);
             return;
         }
-        if (mouseX >= (mobileTouchUI ? 828 : 840) && mouseX <= (mobileTouchUI ? 998 : 988) &&
+        if (mouseX >= 954 && mouseX <= (mobileTouchUI ? 998 : 990) &&
+            mouseY >= (mobileTouchUI ? 36 : 40) && mouseY <= (mobileTouchUI ? 74 : 68)) {
+            if (showSettingsModal) {
+                showSettingsModal = false;
+                GameAudio?.playModalClose();
+            } else {
+                closeAllModals();
+                showSettingsModal = true;
+                GameAudio?.playModalOpen();
+            }
+            return;
+        }
+        if (mouseX >= (mobileTouchUI ? 828 : 840) && mouseX <= 953 &&
             mouseY >= (mobileTouchUI ? 36 : 40) && mouseY <= (mobileTouchUI ? 74 : 68)) {
             if (showHandbookModal && handbookTab === 'guide') {
                 showHandbookModal = false;
@@ -9376,24 +9885,56 @@ function updateStreet() {
     // Cập nhật NPC có tên trong khu vực hiện tại
     for (const homeZone of npcScheduleZones) {
         npcRosters[homeZone].forEach((npc, index) => {
+            const couple = getCoupleByNpcId(npc.id);
+            const cState = couple ? getCoupleState(couple) : null;
+            // Đúng ngày cưới của cặp NPC (09:00-21:00): cả hai đang làm lễ trong Nhà Hàng Tiệc Cưới
+            if (cState && cState.stage === 2 && cState.weddingDay === playerStats.day && playerStats.hour >= 9 && playerStats.hour < 21) {
+                npc.meeting = null;
+                return;
+            }
             const schedule = getNPCSchedule(homeZone, index);
             const isDeliveryCustomer = activeDeliveryOrder && activeDeliveryOrder.customerId === npc.id;
-            const meeting = isDeliveryCustomer
-                ? { zone: activeDeliveryOrder.zoneKey, spot: npcMeetingSpots[index % npcMeetingSpots.length], shop: null, isDeliverySpot: true }
-                : (schedule.find(({ end }) => playerStats.hour < end) ?? schedule.at(-1) ?? null);
+            const isCoupleDateTime = Boolean(couple && cState && cState.stage >= 1 && !isDeliveryCustomer && playerStats.hour >= 17 && playerStats.hour < 21);
+            let meeting;
+            if (isDeliveryCustomer) {
+                meeting = { zone: activeDeliveryOrder.zoneKey, spot: npcMeetingSpots[index % npcMeetingSpots.length], shop: null, isDeliverySpot: true };
+            } else if (isCoupleDateTime) {
+                const slotIdx = couple.members.indexOf(npc.id);
+                meeting = {
+                    zone: couple.dateZone,
+                    spot: { label: 'Hẹn hò', x: couple.dateX + slotIdx * 48, y: couple.dateY },
+                    shop: null,
+                    isCoupleDate: true,
+                    coupleSlot: slotIdx
+                };
+            } else {
+                meeting = (schedule.find(({ end }) => playerStats.hour < end) ?? schedule.at(-1) ?? null);
+            }
             if (!meeting) {
                 npc.meeting = null;
                 return;
             }
-            if (npc.meeting?.spot !== meeting.spot || npc.meeting?.zone !== meeting.zone || Boolean(npc.meeting?.isDeliverySpot) !== Boolean(meeting.isDeliverySpot)) {
+            if (npc.meeting?.spot !== meeting.spot || npc.meeting?.zone !== meeting.zone || Boolean(npc.meeting?.isDeliverySpot) !== Boolean(meeting.isDeliverySpot) || Boolean(npc.meeting?.isCoupleDate) !== Boolean(meeting.isCoupleDate)) {
                 npc.meeting = meeting;
-                npc.x = meeting.spot.label === 'Quảng trường'
-                    ? meeting.spot.x : meeting.spot.x + index * 130;
-                npc.y = meeting.spot.y;
-                npc.minX = npc.x - 24;
-                npc.maxX = npc.x + 24;
+                if (meeting.isCoupleDate) {
+                    npc.x = meeting.spot.x;
+                    npc.y = meeting.spot.y;
+                    npc.dir = meeting.coupleSlot === 0 ? 1 : -1;
+                    npc.minX = npc.x;
+                    npc.maxX = npc.x;
+                } else {
+                    npc.x = meeting.spot.label === 'Quảng trường'
+                        ? meeting.spot.x : meeting.spot.x + index * 130;
+                    npc.y = meeting.spot.y;
+                    npc.minX = npc.x - 24;
+                    npc.maxX = npc.x + 24;
+                }
             }
             if (meeting.zone !== currentZone || meeting.shop) return;
+            if (meeting.isCoupleDate) {
+                npc.animFrame = 0;
+                return;
+            }
             npc.x += npc.speed * npc.dir * dt;
             if (npc.x > npc.maxX) npc.dir = -1;
             if (npc.x < npc.minX) npc.dir = 1;
@@ -10205,41 +10746,150 @@ function drawHandbookModal() {
     });
 }
 
+function handleSettingsModalClick(mouseX, mouseY) {
+    if (mouseX >= 407 && mouseX <= 593 && mouseY >= 458 && mouseY <= 500) {
+        showSettingsModal = false;
+        activeSettingsSlider = null;
+        GameAudio?.playModalClose();
+    } else if (mouseX >= 278 && mouseX <= 670 && mouseY >= 246 && mouseY <= 280) {
+        setBgmVolume((Math.max(296, Math.min(652, mouseX)) - 296) / 356);
+    } else if (mouseX >= 680 && mouseX <= 726 && mouseY >= 246 && mouseY <= 280) {
+        setBgmVolume(bgmVolume > 0.001 ? 0 : (lastNonZeroBgmVolume || 0.7));
+        GameAudio?.playClick();
+    } else if (mouseX >= 278 && mouseX <= 670 && mouseY >= 322 && mouseY <= 356) {
+        setSfxVolume((Math.max(296, Math.min(652, mouseX)) - 296) / 356);
+    } else if (mouseX >= 680 && mouseX <= 726 && mouseY >= 322 && mouseY <= 356) {
+        setSfxVolume(sfxVolume > 0.001 ? 0 : (lastNonZeroSfxVolume || 0.7));
+        GameAudio?.playClick();
+    } else if (mouseX >= 278 && mouseX <= 492 && mouseY >= 378 && mouseY <= 420) {
+        if (bgmVolume > 0.001 || sfxVolume > 0.001) {
+            setBgmVolume(0);
+            setSfxVolume(0);
+        } else {
+            setBgmVolume(lastNonZeroBgmVolume || 0.7);
+            setSfxVolume(lastNonZeroSfxVolume || 0.7);
+            GameAudio?.playClick();
+        }
+    } else if (mouseX >= 512 && mouseX <= 726 && mouseY >= 378 && mouseY <= 420) {
+        previewSettingSound();
+    }
+}
+
+function getCanvasPointerPos(event) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+        x: (event.clientX - rect.left) * (canvas.width / rect.width),
+        y: (event.clientY - rect.top) * (canvas.height / rect.height)
+    };
+}
+
+canvas.addEventListener('pointerdown', (event) => {
+    if (!showSettingsModal) return;
+    if (window.GameAudio) GameAudio.unlock();
+    const { x, y } = getCanvasPointerPos(event);
+    if (x >= 278 && x <= 670 && y >= 246 && y <= 280) {
+        activeSettingsSlider = 'bgm';
+        setBgmVolume((Math.max(296, Math.min(652, x)) - 296) / 356);
+    } else if (x >= 278 && x <= 670 && y >= 322 && y <= 356) {
+        activeSettingsSlider = 'sfx';
+        setSfxVolume((Math.max(296, Math.min(652, x)) - 296) / 356);
+    }
+});
+
+window.addEventListener('pointermove', (event) => {
+    if (!showSettingsModal || !activeSettingsSlider) return;
+    const { x } = getCanvasPointerPos(event);
+    const ratio = (Math.max(296, Math.min(652, x)) - 296) / 356;
+    if (activeSettingsSlider === 'bgm') setBgmVolume(ratio);
+    else if (activeSettingsSlider === 'sfx') setSfxVolume(ratio);
+});
+
+window.addEventListener('pointerup', () => {
+    if (activeSettingsSlider === 'sfx') previewSettingSound();
+    activeSettingsSlider = null;
+});
+
 function drawSettingsModal() {
     pRect(ctx, 0, 0, canvas.width, canvas.height, 'rgba(16, 15, 23, 0.78)');
     drawStandardModalFrame({
-        x: 242,
-        y: 145,
-        w: 516,
-        h: 354,
-        title: '⚙️ CÀI ĐẶT',
-        titleSize: 20,
+        x: 222,
+        y: 108,
+        w: 556,
+        h: 434,
+        title: '⚙️ CÀI ĐẶT ÂM THANH',
+        titleSize: 19,
         closeButton: false
     });
-    ctx.fillStyle = '#674a3b';
-    ctx.font = "bold 16px 'Chakra Petch', sans-serif";
-    ctx.fillText('Âm lượng âm thanh', 500, 257);
-    pOutlinedRect(ctx, 342, 280, 316, 34, '#fff4dc');
-    pRect(ctx, 360, 294, 280, 7, '#9b846a');
-    const knobX = 360 + Math.round(masterVolume * 280);
-    pRect(ctx, 360, 294, Math.round(masterVolume * 280), 7, '#bf684d');
-    pOutlinedRect(ctx, knobX - 9, 286, 18, 23, '#e2ad59');
-    ctx.fillStyle = '#684538';
+
+    const trackInfo = window.GameAudio?.getCurrentTrackInfo?.();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#8b4b2b';
+    ctx.font = "bold 13px 'Chakra Petch', sans-serif";
+    ctx.fillText(
+        trackInfo ? `♪ Đang phát: ${trackInfo.title}` : '♪ Nhạc nền đang tạm dừng',
+        500,
+        202,
+        490
+    );
+
+    // 1. Thanh âm lượng Nhạc nền (BGM)
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#5c3c2e';
     ctx.font = "bold 14px 'Chakra Petch', sans-serif";
-    ctx.fillText(`${Math.round(masterVolume * 100)}%`, 500, 340);
-    pOutlinedRect(ctx, 338, 363, 146, 45, masterVolume === 0 ? '#9a6b5d' : '#d9ead0');
+    ctx.fillText('🎵 Nhạc nền (BGM)', 278, 236);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#8b4b2b';
+    ctx.fillText(`${Math.round(bgmVolume * 100)}%`, 670, 236);
+
+    pOutlinedRect(ctx, 278, 246, 392, 34, '#fff4dc');
+    pRect(ctx, 296, 260, 356, 7, '#9b846a');
+    const bgmFill = Math.round(bgmVolume * 356);
+    pRect(ctx, 296, 260, bgmFill, 7, '#bf684d');
+    pOutlinedRect(ctx, 296 + bgmFill - 9, 252, 18, 23, '#e2ad59');
+    pOutlinedRect(ctx, 680, 246, 46, 34, bgmVolume <= 0.001 ? '#9a6b5d' : '#d9ead0');
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#4a3833';
+    ctx.font = "bold 15px 'Chakra Petch', sans-serif";
+    ctx.fillText(bgmVolume <= 0.001 ? '🔇' : '🔊', 703, 268);
+
+    // 2. Thanh âm lượng Hiệu ứng & Môi trường (SFX)
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#5c3c2e';
+    ctx.font = "bold 14px 'Chakra Petch', sans-serif";
+    ctx.fillText('🔊 Hiệu ứng & Môi trường (SFX)', 278, 312);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#3d6b47';
+    ctx.fillText(`${Math.round(sfxVolume * 100)}%`, 670, 312);
+
+    pOutlinedRect(ctx, 278, 322, 392, 34, '#fff4dc');
+    pRect(ctx, 296, 336, 356, 7, '#9b846a');
+    const sfxFill = Math.round(sfxVolume * 356);
+    pRect(ctx, 296, 336, sfxFill, 7, '#588c5b');
+    pOutlinedRect(ctx, 296 + sfxFill - 9, 328, 18, 23, '#e2ad59');
+    pOutlinedRect(ctx, 680, 322, 46, 34, sfxVolume <= 0.001 ? '#9a6b5d' : '#d9ead0');
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#4a3833';
+    ctx.font = "bold 15px 'Chakra Petch', sans-serif";
+    ctx.fillText(sfxVolume <= 0.001 ? '🔇' : '🔊', 703, 344);
+
+    // 3. Hàng nút nhanh
+    const allMuted = bgmVolume <= 0.001 && sfxVolume <= 0.001;
+    pOutlinedRect(ctx, 278, 378, 214, 42, allMuted ? '#9a6b5d' : '#d9ead0');
     ctx.fillStyle = '#4a3833';
     ctx.font = "bold 13px 'Chakra Petch', sans-serif";
-    ctx.fillText(masterVolume === 0 ? '🔇 Bật lại tiếng' : '🔊 Tắt tiếng', 411, 390);
-    pOutlinedRect(ctx, 516, 363, 146, 45, '#f3d99f');
-    ctx.fillText('Thử âm thanh', 589, 390);
+    ctx.fillText(allMuted ? '🔊 Bật lại tất cả' : '🔇 Tắt toàn bộ', 385, 404);
+
+    pOutlinedRect(ctx, 512, 378, 214, 42, '#f3d99f');
+    ctx.fillText('🔔 Thử hiệu ứng (SFX)', 619, 404);
+
     ctx.fillStyle = '#8b7562';
     ctx.font = "11px 'Chakra Petch', sans-serif";
-    ctx.fillText('Mức này áp dụng cho nhạc nền, intro và hiệu ứng âm thanh.', 500, 423);
-    pOutlinedRect(ctx, 407, 431, 186, 42, '#557d4e');
+    ctx.fillText('Kéo hoặc bấm thanh trượt để chỉnh riêng Nhạc nền và Hiệu ứng.', 500, 442);
+
+    pOutlinedRect(ctx, 407, 458, 186, 42, '#557d4e');
     ctx.fillStyle = '#fff4dd';
     ctx.font = "bold 15px 'Chakra Petch', sans-serif";
-    ctx.fillText('XONG [Q]', 500, 458);
+    ctx.fillText('XONG [Q]', 500, 485);
 }
 
 function drawCharacterCreation() {
@@ -10532,11 +11182,16 @@ function drawMinimalHUD(locationName) {
         178
     );
 
-    pOutlinedRect(ctx, 840, 40, 148, 28, "#ecd3ab");
+    pOutlinedRect(ctx, 840, 40, 112, 28, "#ecd3ab");
     ctx.textAlign = "center";
     ctx.fillStyle = PAL.OUTLINE;
-    ctx.font = "bold 13.5px 'Chakra Petch', sans-serif";
-    ctx.fillText("📖 Sổ tay [B]", 914, 59, 138);
+    ctx.font = "bold 13px 'Chakra Petch', sans-serif";
+    ctx.fillText("📖 Sổ tay [B]", 896, 59, 104);
+
+    pOutlinedRect(ctx, 956, 40, 32, 28, "#ecd3ab");
+    ctx.fillStyle = PAL.OUTLINE;
+    ctx.font = "bold 15px 'Chakra Petch', sans-serif";
+    ctx.fillText("⚙", 972, 59);
 
     pOutlinedRect(ctx, 10, 40, 300, 28, "#ecd3ab");
     // Thanh tiến độ điểm tiếng tăm (10 điểm = +1 Danh tiếng TP)
@@ -11567,21 +12222,46 @@ function drawWallCalendar() {
         const { x, y } = calendarCell(index);
         const festival = yearFestivals.find((event) => event.day === day);
         const birthday = storyNPCs.find((npc) => npc.birthday === day);
-        pOutlinedRect(ctx, x, y, 166, 61, day === selectedCalendarDay ? "#f7d794" : "#fff6e5");
+        const isPlayerWedCell = weddingDay === absDay;
+        const invitedNpcWed = NPC_COUPLES.find((cp) => {
+            const st = getCoupleState(cp);
+            return st && st.invitedPlayer && st.weddingDay === absDay;
+        });
+        const cellBg = day === selectedCalendarDay
+            ? "#f7d794"
+            : ((isPlayerWedCell || invitedNpcWed) ? "#ffe8f0" : "#fff6e5");
+        pOutlinedRect(ctx, x, y, 166, 61, cellBg);
         ctx.fillStyle = PAL.OUTLINE;
         const wdShort = getWeekdayShort(absDay);
         const dayLabel = day === playerStats.dayOfYear ? `${day} (${wdShort}) · Nay` : `${day} · ${wdShort}`;
         const playerBirthday = day === playerConfig.birthday ? " · 🎂" : "";
         ctx.fillText(dayLabel + playerBirthday, x + 8, y + 17, 150);
-        ctx.fillStyle = PAL.SIGN_RED;
-        if (festival) ctx.fillText(festival.name, x + 8, y + 35, 150);
+        if (isPlayerWedCell) {
+            ctx.fillStyle = "#b02a5b";
+            ctx.fillText("💍 Lễ cưới của mình", x + 8, y + 35, 150);
+        } else if (invitedNpcWed) {
+            ctx.fillStyle = "#c2185b";
+            ctx.fillText(`💌 Cưới: ${invitedNpcWed.shortLabel}`, x + 8, y + 35, 150);
+        } else if (festival) {
+            ctx.fillStyle = PAL.SIGN_RED;
+            ctx.fillText(festival.name, x + 8, y + 35, 150);
+        }
         ctx.fillStyle = "#79507e";
         if (birthday) ctx.fillText(`🎂 ${birthday.name}`, x + 8, y + 53, 150);
+        else if (festival && (isPlayerWedCell || invitedNpcWed)) {
+            ctx.fillStyle = PAL.SIGN_RED;
+            ctx.fillText(festival.name, x + 8, y + 53, 150);
+        }
     }
 
     const festival = yearFestivals.find((event) => event.day === selectedCalendarDay);
     const birthday = storyNPCs.find((npc) => npc.birthday === selectedCalendarDay);
     const selectedAbsoluteDay = (playerStats.year - 1) * GAME_CONFIG.TIME.DAYS_PER_YEAR + selectedCalendarDay;
+    const selectedInvitedNpcWed = NPC_COUPLES.find((cp) => {
+        const st = getCoupleState(cp);
+        return st && st.invitedPlayer && st.weddingDay === selectedAbsoluteDay;
+    });
+    const selectedPlayerWed = weddingDay === selectedAbsoluteDay;
     ctx.fillStyle = PAL.OUTLINE;
     ctx.fillText(`Ngày ${selectedCalendarDay} (${getWeekdayName(selectedAbsoluteDay)})`, 61, 505);
     ctx.fillStyle = "#922b21";
@@ -11591,11 +12271,20 @@ function drawWallCalendar() {
     ctx.font = "bold 13px 'Chakra Petch', sans-serif";
     if (festival) ctx.fillText(`🎉 ${festival.name} · Công Viên · 09:00–21:00`, 61, 529);
     if (birthday) ctx.fillText(`🎂 Sinh nhật ${birthday.name} · Mời nước được gấp đôi điểm thân thiết`, 61, 553);
-    if (weddingDay === selectedAbsoluteDay) ctx.fillText("💍 Lễ cưới · Công Viên · 09:00–21:00", 480, 529);
-    if (selectedCalendarDay === playerConfig.birthday) {
+    if (selectedPlayerWed) {
+        ctx.fillStyle = "#b02a5b";
+        const placeLabel = weddingVenue === 'PALACE' ? 'Nhà Hàng Tiệc Cưới (Khu Biệt Thự)' : 'Công Viên';
+        ctx.fillText(`💍 Lễ cưới của bạn · ${placeLabel} · 09:00–21:00 (${getPlayerWeddingGuests().length} khách thân)`, 440, 529, 500);
+        ctx.fillStyle = PAL.OUTLINE;
+    }
+    if (selectedInvitedNpcWed) {
+        ctx.fillStyle = "#c2185b";
+        ctx.fillText(`💌 Thiệp mời đám cưới: ${selectedInvitedNpcWed.title} · Nhà Hàng Tiệc Cưới (Khu Biệt Thự) · 09:00–21:00`, 61, 577, 500);
+        ctx.fillStyle = PAL.OUTLINE;
+    } else if (selectedCalendarDay === playerConfig.birthday) {
         ctx.fillText(`🎂 Sinh nhật của ${playerConfig.name}`, 61, 577);
-    } else if (!festival && !birthday) {
-        ctx.fillText("Không có lễ hội hoặc sinh nhật.", 61, 529);
+    } else if (!festival && !birthday && !selectedPlayerWed) {
+        ctx.fillText("Không có lễ hội, sinh nhật hoặc thiệp mời cưới.", 61, 529);
     }
     if (dailyQuest) {
         ctx.textAlign = "right";
@@ -12630,11 +13319,35 @@ function drawStreet() {
         }
     }
     if (weddingAvailable()) {
-        pOutlinedRect(ctx, 870, 666, 260, 68, "#fff0e4");
+        // Cổng hoa & rạp cưới Công Viên + dàn khách mời thân thiết tới chúc mừng!
+        pOutlinedRect(ctx, 845, 634, 310, 108, "#fff2e8", "#c23b68");
+        pRect(ctx, 855, 642, 290, 14, "#e84a76");
+        for (let fx = 862; fx <= 1130; fx += 24) {
+            pRect(ctx, fx, 644, 12, 10, (fx / 24) % 2 ? "#ffe599" : "#ffffff");
+        }
+        const parkGuests = getPlayerWeddingGuests().slice(0, 10);
+        parkGuests.forEach((guest, idx) => {
+            const side = idx % 2 === 0 ? -1 : 1;
+            const row = Math.floor(idx / 2);
+            const gx = side < 0 ? (775 - row * 38) : (1185 + row * 38);
+            const gy = 650 + (row % 2) * 44;
+            const gcfg = {
+                genderIndex: guest.genderIndex ?? 0,
+                look: guest.look,
+                outfitIndex: 0,
+                outfits: [{ color: guest.shirt || '#5c7c99', shadow: guest.shadow || '#3a5268', shorts: guest.shorts || '#2c3038' }],
+                accessoryIndex: 0,
+                accessories: [{ type: guest.accessory || 'none' }]
+            };
+            drawBitmapCharacter(gx, gy, gcfg, side < 0 ? 'right' : 'left', 0, false, 1.35);
+        });
         ctx.fillStyle = "#973e68";
         ctx.textAlign = "center";
         ctx.font = "bold 16px 'Chakra Petch', sans-serif";
-        ctx.fillText("💍 Lễ cưới · Cử hành [E]", 1000, 708);
+        ctx.fillText(`💍 Lễ cưới (${parkGuests.length} khách) · Cử hành [E]`, 1000, 704);
+        ctx.font = "bold 12px 'Chakra Petch', sans-serif";
+        ctx.fillStyle = "#6e4736";
+        ctx.fillText(`${playerConfig.name} & ${engagedNPC.name}`, 1000, 725);
     }
     drawRentalBadgesInWorld();
     if (currentZone === 'HOME_STREET') {
@@ -12845,6 +13558,12 @@ function drawStoryNPCsInWorld() {
         pOutlinedRect(ctx, npc.x + 18 - width / 2, npc.y - 20, width, 20, isDeliveryTarget ? "#ffe066" : "#ecd3ab");
         ctx.fillStyle = PAL.OUTLINE;
         ctx.fillText(npc.name, npc.x + 18, npc.y - 6);
+        if (npc.meeting?.isCoupleDate && npc.meeting?.coupleSlot === 0) {
+            const heartBob = Math.sin(tickCount * 0.12) * 3;
+            ctx.fillStyle = "#e83b6e";
+            ctx.font = "bold 16px 'Chakra Petch', sans-serif";
+            ctx.fillText("♥", npc.x + 42, npc.y - 26 + heartBob);
+        }
     });
 }
 
@@ -12911,11 +13630,26 @@ function drawDialogueModal() {
         ctx.fillText(`Sau cưới: góp ${capital.toLocaleString('vi-VN')}đ mở quán · Phụ xe: tiết kiệm ${help} thể lực/ly`, 254, 430, 618);
     }
 
-    const tagText = isRomanceable
+    const coupleInfo = getCoupleByNpcId(npc.id);
+    const coupleState = coupleInfo ? getCoupleState(coupleInfo) : null;
+    let tagText = isRomanceable
         ? "❤️ Có thể theo đuổi"
         : (isRival ? (`⚡ Tình địch (${partner.name})`) : "🤝 Cư dân / Khách quen");
-    const tagBg = isRomanceable ? "#fce4ec" : (isRival ? "#ede7f6" : "#e8f5e9");
-    const tagCol = isRomanceable ? "#c2185b" : (isRival ? "#5e35b1" : "#2e7d32");
+    let tagBg = isRomanceable ? "#fce4ec" : (isRival ? "#ede7f6" : "#e8f5e9");
+    let tagCol = isRomanceable ? "#c2185b" : (isRival ? "#5e35b1" : "#2e7d32");
+    if (coupleState && coupleState.stage === 3 && partner) {
+        tagText = `💒 Vợ chồng (${partner.name})`;
+        tagBg = "#fce4ec";
+        tagCol = "#ad1457";
+    } else if (coupleState && coupleState.stage === 2 && partner) {
+        tagText = `💍 Sắp cưới (${partner.name})`;
+        tagBg = "#fff3e0";
+        tagCol = "#c2185b";
+    } else if (coupleState && coupleState.stage === 1 && partner) {
+        tagText = `💑 Hẹn hò (${partner.name})`;
+        tagBg = "#fce4ec";
+        tagCol = "#d81b60";
+    }
     pOutlinedRect(ctx, 470, 466, 200, 24, tagBg);
     ctx.fillStyle = tagCol;
     ctx.font = "bold 11px 'Chakra Petch', sans-serif";
@@ -13065,6 +13799,255 @@ function drawPlayerNameLabel(px, py) {
     ctx.fillText(playerConfig.name, cx, cy - 1);
 }
 
+function handleWeddingPlannerClick(mx, my) {
+    // Nút đóng / Để sau
+    if (mx >= 407 && mx <= 593 && my >= 522 && my <= 560) {
+        showWeddingPlannerModal = false;
+        GameAudio?.playModalClose();
+        return;
+    }
+    if (engagedNPC && !spouse && weddingDay === null) {
+        if (weddingPlannerMode === 'PROPOSAL') {
+            // 2 thẻ gói cưới lớn khi Chị Hạnh tới hỏi ngay sau khi cầu hôn
+            if (mx >= 165 && mx <= 485 && my >= 270 && my <= 468) {
+                bookPlayerWedding('PARK');
+                return;
+            }
+            if (mx >= 515 && mx <= 835 && my >= 270 && my <= 468) {
+                bookPlayerWedding('PALACE');
+                return;
+            }
+        } else {
+            // 2 nút đặt nhanh trong bảng Chị Hạnh tại Nhà Hàng Tiệc Cưới
+            if (mx >= 165 && mx <= 485 && my >= 224 && my <= 290) {
+                bookPlayerWedding('PARK');
+                return;
+            }
+            if (mx >= 515 && mx <= 835 && my >= 224 && my <= 290) {
+                bookPlayerWedding('PALACE');
+                return;
+            }
+        }
+    }
+}
+
+function drawWeddingPlannerModal() {
+    if (!showWeddingPlannerModal) return;
+    pRect(ctx, 0, 0, canvas.width, canvas.height, 'rgba(18, 12, 18, 0.78)');
+    const isProposal = weddingPlannerMode === 'PROPOSAL' && Boolean(engagedNPC) && !spouse && weddingDay === null;
+    drawStandardModalFrame({
+        x: 130,
+        y: 72,
+        w: 740,
+        h: 506,
+        title: isProposal
+            ? '💒 CHỊ HẠNH (CHỦ NHÀ HÀNG TIỆC CƯỚI HOA HỒNG)'
+            : '💒 TRUNG TÂM TIỆC CƯỚI HOA HỒNG · CHỊ HẠNH',
+        titleSize: 17,
+        headerColor: '#8c2344',
+        titleColor: '#ffe599',
+        closeButton: false
+    });
+
+    const guests = getPlayerWeddingGuests();
+
+    if (isProposal) {
+        // Chân dung Chị Hạnh + lời chào chúc mừng vừa cầu hôn
+        pOutlinedRect(ctx, 165, 162, 670, 88, '#fff0e6', '#b83b64');
+        const hanhCfg = {
+            genderIndex: 1,
+            look: [0.96, 1.04, 'bun', '#3b2422', 0, 'pearl', 'dress', '#b53d64', '#7d2442'],
+            outfitIndex: 0,
+            outfits: [{ color: '#b53d64', shadow: '#7d2442', shorts: '#3a222d' }],
+            accessoryIndex: 0,
+            accessories: [{ type: 'none' }]
+        };
+        drawBitmapCharacter(182, 174, hanhCfg, 'down', 0, false, 1.7);
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#8c2344';
+        ctx.font = "bold 14px 'Chakra Petch', sans-serif";
+        ctx.fillText(`Chúc mừng ${playerConfig.name} & ${engagedNPC.name} vừa đính hôn!`, 246, 188, 575);
+        ctx.fillStyle = PAL.OUTLINE;
+        ctx.font = "600 12.5px 'Chakra Petch', sans-serif";
+        ctx.fillText('Chị là Hạnh, chủ Nhà Hàng Tiệc Cưới Hoa Hồng (Khu Biệt Thự). Hai em có muốn đặt tổ chức', 246, 211, 575);
+        ctx.fillText(`đám cưới ngay bây giờ không? (Hiện có ${guests.length} bạn thân sẵn sàng đến dự & mừng cưới!)`, 246, 232, 575);
+
+        // Thẻ Gói 1: Công Viên
+        pOutlinedRect(ctx, 165, 270, 320, 198, '#edf7e6', '#4a7c44');
+        pRect(ctx, 168, 273, 314, 34, '#4a7c44');
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffffff';
+        ctx.font = "bold 14px 'Chakra Petch', sans-serif";
+        ctx.fillText('🌳 GÓI 1: RẠP SÂN VƯỜN CÔNG VIÊN', 325, 295);
+        ctx.fillStyle = '#2e5d28';
+        ctx.font = "bold 18px 'Chakra Petch', sans-serif";
+        ctx.fillText('8.000.000đ', 325, 330);
+        ctx.fillStyle = PAL.OUTLINE;
+        ctx.font = "600 12px 'Chakra Petch', sans-serif";
+        ctx.fillText('• Không gian rạp hoa ấm cúng ở Công Viên', 325, 358, 300);
+        ctx.fillText('• Bạn bè thân thiết đến chung vui đông đủ', 325, 380, 300);
+        ctx.fillText('• Khách mừng 350k/người · +8 Tiếng tăm TP', 325, 402, 300);
+        pOutlinedRect(ctx, 215, 420, 220, 34, playerStats.money >= weddingVenuePrice ? '#557d4e' : '#9c8b82');
+        ctx.fillStyle = '#fff8eb';
+        ctx.font = "bold 13px 'Chakra Petch', sans-serif";
+        ctx.fillText(playerStats.money >= weddingVenuePrice ? '✅ CHỌN GÓI CÔNG VIÊN' : '💸 CHƯA ĐỦ 8.000.000đ', 325, 442);
+
+        // Thẻ Gói 2: Nhà Hàng Tiệc Cưới Hoa Hồng
+        pOutlinedRect(ctx, 515, 270, 320, 198, '#fff0f5', '#9e2a50');
+        pRect(ctx, 518, 273, 314, 34, '#9e2a50');
+        ctx.fillStyle = '#ffe599';
+        ctx.font = "bold 14px 'Chakra Petch', sans-serif";
+        ctx.fillText('💒 GÓI 2: NHÀ HÀNG TIỆC CƯỚI', 675, 295);
+        ctx.fillStyle = '#9e2a50';
+        ctx.font = "bold 18px 'Chakra Petch', sans-serif";
+        ctx.fillText('16.000.000đ', 675, 330);
+        ctx.fillStyle = PAL.OUTLINE;
+        ctx.font = "600 12px 'Chakra Petch', sans-serif";
+        ctx.fillText('• Đại Sảnh Hoa Hồng sang trọng (Khu Biệt Thự)', 675, 358, 300);
+        ctx.fillText('• Không sợ trùng lễ hội, sảnh tiệc 6 bàn lớn', 675, 380, 300);
+        ctx.fillText('• Khách mừng 550k/người · +16 Tiếng tăm TP!', 675, 402, 300);
+        pOutlinedRect(ctx, 565, 420, 220, 34, playerStats.money >= weddingPalacePrice ? '#9e2a50' : '#9c8b82');
+        ctx.fillStyle = '#ffe599';
+        ctx.font = "bold 13px 'Chakra Petch', sans-serif";
+        ctx.fillText(playerStats.money >= weddingPalacePrice ? '✨ CHỌN NHÀ HÀNG CƯỚI' : '💸 CHƯA ĐỦ 16.000.000đ', 675, 442);
+
+        ctx.fillStyle = '#7a5c4d';
+        ctx.font = "11.5px 'Chakra Petch', sans-serif";
+        ctx.fillText('Bạn cũng có thể để sau rồi ghé Nhà Hàng Tiệc Cưới (Khu Biệt Thự) đặt lúc nào cũng được!', 500, 496);
+    } else {
+        // Giao diện Quản Lý Tiệc Cưới & Theo dõi 6 Cặp Đôi NPC tại quầy Chị Hạnh
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#8c2344';
+        ctx.font = "bold 13.5px 'Chakra Petch', sans-serif";
+        let statusLine = `🤝 Bạn thân đủ điều kiện dự cưới của bạn: ${guests.length} cư dân (Càng thân nhiều người, tiệc càng đông!)`;
+        if (spouse) statusLine = `💍 Bạn đã kết hôn hạnh phúc cùng ${spouse.name}! (${guests.length} bạn thân trong thành phố)`;
+        else if (engagedNPC && weddingDay !== null) {
+            const pName = weddingVenue === 'PALACE' ? 'Nhà Hàng Tiệc Cưới (Khu Biệt Thự)' : 'Công Viên';
+            statusLine = `💒 Đã đặt cưới cùng ${engagedNPC.name}: ${tailoringPickupDate(weddingDay)} tại ${pName} (${guests.length} khách)`;
+        }
+        ctx.fillText(statusLine, 165, 178, 670);
+
+        if (engagedNPC && !spouse && weddingDay === null) {
+            ctx.fillStyle = '#5c382c';
+            ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
+            ctx.fillText(`💍 Bạn đã đính hôn cùng ${engagedNPC.name} — chọn 1 trong 2 gói tiệc cưới ngay:`, 165, 210);
+
+            pOutlinedRect(ctx, 165, 224, 320, 66, '#edf7e6', '#4a7c44');
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#2e5d28';
+            ctx.font = "bold 13px 'Chakra Petch', sans-serif";
+            ctx.fillText('🌳 Gói 1: Công Viên · 8.000.000đ', 325, 250);
+            ctx.fillStyle = '#5c4b42';
+            ctx.font = "11.5px 'Chakra Petch', sans-serif";
+            ctx.fillText('Mừng 350k/khách · Bấm để đặt ngay', 325, 274);
+
+            pOutlinedRect(ctx, 515, 224, 320, 66, '#fff0f5', '#9e2a50');
+            ctx.fillStyle = '#9e2a50';
+            ctx.font = "bold 13px 'Chakra Petch', sans-serif";
+            ctx.fillText('💒 Gói 2: Nhà Hàng Cưới · 16.000.000đ', 675, 250);
+            ctx.fillStyle = '#5c4b42';
+            ctx.font = "11.5px 'Chakra Petch', sans-serif";
+            ctx.fillText('Mừng 550k/khách · +16 Tiếng tăm · Bấm đặt!', 675, 274);
+        } else {
+            pOutlinedRect(ctx, 165, 198, 670, 42, '#fff5e6', '#d8b46c');
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#6e4736';
+            ctx.font = "bold 12px 'Chakra Petch', sans-serif";
+            ctx.fillText('💡 Mẹo: Làm thân (≥40đ) với các cặp NPC để nhận Thiệp Mời Đám Cưới & ghi chú lên Lịch treo tường!', 500, 224, 650);
+        }
+
+        // Bảng theo dõi tình cảm 6 cặp đôi Sài Gòn
+        const tableTop = (engagedNPC && !spouse && weddingDay === null) ? 310 : 262;
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#8c2344';
+        ctx.font = "bold 13.5px 'Chakra Petch', sans-serif";
+        ctx.fillText('💕 CHUYỆN TÌNH CẢM CÁC CẶP ĐÔI SÀI GÒN', 165, tableTop);
+
+        const rowH = (engagedNPC && !spouse && weddingDay === null) ? 32 : 38;
+        NPC_COUPLES.forEach((couple, idx) => {
+            const ry = tableTop + 12 + idx * rowH;
+            const st = getCoupleState(couple);
+            const paused = isCouplePausedByPlayer(couple);
+            pOutlinedRect(ctx, 165, ry, 670, rowH - 5, st.stage === 2 ? '#ffeef4' : '#fffaf0', '#d8b46c');
+            ctx.textAlign = 'left';
+            ctx.fillStyle = PAL.OUTLINE;
+            ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
+            ctx.fillText(`${idx + 1}. ${couple.title}`, 178, ry + Math.round(rowH * 0.56), 240);
+
+            let stageLabel = '🌱 Đang thầm thích';
+            let stageCol = '#6e655f';
+            if (paused && st.stage < 2) {
+                stageLabel = '🛡️ Đang tạm dừng (Bạn đang thân/cưa cẩm)';
+                stageCol = '#2e7d32';
+            } else if (st.stage === 1) {
+                stageLabel = '💑 Đang hẹn hò (17h–21h)';
+                stageCol = '#c2185b';
+            } else if (st.stage === 2) {
+                stageLabel = st.invitedPlayer
+                    ? `💌 Đã mời bạn! Cưới: ${tailoringPickupDate(st.weddingDay)}`
+                    : `💍 Sắp cưới: ${tailoringPickupDate(st.weddingDay)} (Thân ≥40đ để nhận thiệp)`;
+                stageCol = '#b02a5b';
+            } else if (st.stage === 3) {
+                stageLabel = '💒 Đã thành vợ chồng';
+                stageCol = '#7b1fa2';
+            }
+            ctx.textAlign = 'right';
+            ctx.fillStyle = stageCol;
+            ctx.font = "bold 11.5px 'Chakra Petch', sans-serif";
+            ctx.fillText(stageLabel, 822, ry + Math.round(rowH * 0.56), 410);
+        });
+    }
+
+    pOutlinedRect(ctx, 407, 522, 186, 38, '#557d4e');
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff4dd';
+    ctx.font = "bold 14px 'Chakra Petch', sans-serif";
+    ctx.fillText(isProposal ? 'ĐỂ SAU [Q]' : 'ĐÓNG [Q]', 500, 546);
+}
+
+function handleWeddingInvitationClick(mx, my) {
+    if (mx >= 370 && mx <= 630 && my >= 425 && my <= 468) {
+        weddingInvitationPopup = null;
+        GameAudio?.playClick();
+    }
+}
+
+function drawWeddingInvitationPopup() {
+    if (!weddingInvitationPopup) return;
+    const { couple, weddingDay: wDay, senderName } = weddingInvitationPopup;
+    pRect(ctx, 0, 0, canvas.width, canvas.height, 'rgba(18, 10, 16, 0.78)');
+    pOutlinedRect(ctx, 232, 142, 536, 354, '#f0c869');
+    pOutlinedRect(ctx, 242, 152, 516, 334, '#fff6f0', '#b83b64');
+    pRect(ctx, 246, 156, 508, 48, '#9e2a50');
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe599';
+    ctx.font = "bold 19px 'Chakra Petch', sans-serif";
+    ctx.fillText('💌 THIỆP MỜI ĐÁM CƯỚI 💌', 500, 188);
+
+    ctx.fillStyle = '#8c2344';
+    ctx.font = "bold 20px 'Chakra Petch', sans-serif";
+    ctx.fillText(couple.title, 500, 246);
+
+    ctx.fillStyle = PAL.OUTLINE;
+    ctx.font = "600 13.5px 'Chakra Petch', sans-serif";
+    ctx.fillText(`Thân gửi bạn thân ${playerConfig.name},`, 500, 282);
+    ctx.fillText(`${senderName} trân trọng mời bạn đến chung vui ngày trọng đại của tụi mình!`, 500, 308, 480);
+
+    pOutlinedRect(ctx, 276, 326, 448, 78, '#fff0e6', '#d8b46c');
+    ctx.fillStyle = '#8c2344';
+    ctx.font = "bold 13.5px 'Chakra Petch', sans-serif";
+    ctx.fillText(`📅 Thời gian: ${tailoringPickupDate(wDay)} · 09:00–21:00`, 500, 352);
+    ctx.fillText('📍 Địa điểm: Nhà Hàng Tiệc Cưới Hoa Hồng (Khu Biệt Thự)', 500, 376);
+    ctx.fillStyle = '#2e7d32';
+    ctx.font = "bold 12px 'Chakra Petch', sans-serif";
+    ctx.fillText('📌 Đã tự động ghi chú lên Lịch treo tường ở nhà!', 500, 396);
+
+    pOutlinedRect(ctx, 370, 425, 260, 43, '#9e2a50');
+    ctx.fillStyle = '#ffe599';
+    ctx.font = "bold 14px 'Chakra Petch', sans-serif";
+    ctx.fillText('✅ NHẬN THIỆP & GHI LỊCH [E]', 500, 452);
+}
+
 function gameLoop(now = performance.now()) {
     const elapsedMs = Math.min(100, Math.max(1, now - lastFrameTime));
     lastFrameTime = now;
@@ -13168,13 +14151,24 @@ function gameLoop(now = performance.now()) {
             const d = Math.hypot(cy.x - px, cy.y - py);
             if (d < nearestCyclistDist) nearestCyclistDist = d;
         }
+        const activeIndoorId = indoorShop
+            ? (window.GameInteriors?.getShopSceneId?.(indoorShop)
+                || (indoorShop.name?.includes('BỆNH VIỆN') ? 'HOSPITAL' : null))
+            : null;
+        const isWeddingEventNow = Boolean(
+            weddingAvailable() ||
+            (activeIndoorId === 'WEDDING_PALACE' && getActiveWeddingPalaceEvent())
+        );
         GameAudio.updateFrame({
             gameState: currentGameState,
             zone: currentZone,
             hour: playerStats.hour,
             weather: playerStats.weather,
             isIndoors: currentGameState === GAME_STATES.PLAYING_HOME || Boolean(indoorShop),
+            indoorId: activeIndoorId,
+            indoorName: indoorShop?.name || '',
             isFestival: currentZone === 'PARK' && Boolean(getTodayFestival()),
+            isWeddingEvent: isWeddingEventNow,
             isMoving: player.isMoving,
             animFrame: player.animFrame,
             activeVehicle: activeVehicle ? activeVehicle.id : null,
@@ -13188,6 +14182,9 @@ function gameLoop(now = performance.now()) {
     checkDeliveryExpiration();
     if (showHandbookModal) drawHandbookModal();
     if (showDeliveryModal) drawDeliveryModal();
+    if (showWeddingPlannerModal) drawWeddingPlannerModal();
+    if (weddingInvitationPopup) drawWeddingInvitationPopup();
+    if (showSettingsModal) drawSettingsModal();
     if (typeof updateMobileControlsUI === 'function') updateMobileControlsUI();
 
     requestAnimationFrame(gameLoop);
@@ -13268,6 +14265,10 @@ function exportSaveData() {
         engagedNpcId: engagedNPC?.id || null,
         spouseId: spouse?.id || null,
         weddingDay,
+        weddingVenue,
+        npcCoupleStates: Object.fromEntries(
+            Object.entries(npcCoupleStates).map(([k, v]) => [k, { ...v }])
+        ),
         hasEngagementRing,
         spouseBusinessFund,
         tailoringOrders: Array.from(tailoringOrders.entries()),
@@ -13392,6 +14393,20 @@ function applySaveData(data) {
     engagedNPC = data.engagedNpcId ? (storyNPCs.find((n) => n.id === data.engagedNpcId) || null) : null;
     spouse = data.spouseId ? (storyNPCs.find((n) => n.id === data.spouseId) || null) : null;
     weddingDay = data.weddingDay ?? null;
+    weddingVenue = data.weddingVenue === 'PALACE' ? 'PALACE' : 'PARK';
+    npcCoupleStates = createDefaultNpcCoupleStates();
+    if (data.npcCoupleStates && typeof data.npcCoupleStates === 'object') {
+        for (const couple of NPC_COUPLES) {
+            if (data.npcCoupleStates[couple.id]) {
+                npcCoupleStates[couple.id] = {
+                    ...npcCoupleStates[couple.id],
+                    ...data.npcCoupleStates[couple.id]
+                };
+            }
+        }
+    }
+    showWeddingPlannerModal = false;
+    weddingInvitationPopup = null;
     hasEngagementRing = Boolean(data.hasEngagementRing);
     spouseBusinessFund = data.spouseBusinessFund || 0;
     tailoringOrders.clear();

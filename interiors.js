@@ -3780,6 +3780,7 @@
             drawBanhMiGlassCase
         },
         hasCustomShop: (shop) => Boolean(findCustomShop(shop)),
+        getShopSceneId: (shop) => findCustomShop(shop)?.id || null,
         isCameraActive,
         enterHome,
         ensureValidHomePosition,
