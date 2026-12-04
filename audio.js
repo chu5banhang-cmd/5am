@@ -1995,6 +1995,23 @@
                 this._tone(m.f * 0.5, m.d, 'sine', m.v * 0.42, m.t);
             });
         }
+
+        playWaterSplash() {
+            this._noiseBurst(0.14, 950, 'bandpass', 0.2, 0);
+            this._tone(360, 0.11, 'sine', 0.14, 0.02, 160);
+            this._noiseBurst(0.09, 1600, 'highpass', 0.12, 0.07);
+        }
+
+        playFishBite() {
+            this._tone(680, 0.07, 'triangle', 0.22, 0, 920);
+            this._tone(960, 0.09, 'triangle', 0.24, 0.08, 1180);
+            this._noiseBurst(0.08, 1500, 'bandpass', 0.18, 0.03);
+        }
+
+        playBikeWhoosh() {
+            this._noiseBurst(0.18, 1200, 'bandpass', 0.18, 0);
+            this._tone(420, 0.14, 'triangle', 0.15, 0, 840);
+        }
     }
 
     window.GameAudio = new GameAudioEngine();

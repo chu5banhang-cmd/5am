@@ -503,8 +503,8 @@
             D.drawWarmLampPool(c, 228, 645, 145, 95);
             D.drawWarmLampPool(c, 1092, 645, 145, 95);
         },
-        getInteractables() {
-            return [
+        getInteractables(shop) {
+            const list = [
                 {
                     id: 'nightfood_counter', type: 'SHOP_COUNTER', x: 660, y: 314, radius: 130,
                     clickRect: { x: 422, y: 170, w: 476, h: 144 },
@@ -513,6 +513,19 @@
                     action: () => useShopCounter()
                 }
             ];
+            if (shop && (shop.name.includes('ỐC') || shop.name.includes('LẨU'))) {
+                const fishCount = window.GameMinigames?.getFishBagCount?.() || 0;
+                list.push({
+                    id: 'nightfood_fish_buy', type: 'SHOP_PROP', x: 960, y: 314, radius: 95,
+                    clickRect: { x: 904, y: 214, w: 112, h: 100 },
+                    hintX: 960, hintY: 196, hint: '🐟 Thu mua cá +25% [E]',
+                    label: fishCount > 0
+                        ? `🐟 Bếp Ốc Đêm thu mua Giỏ Cá (${fishCount} con) giá +25% · Nhấn [E] bán ngay!`
+                        : '🐟 Bếp Ốc Đêm thu mua cá câu tươi sống giá +25% (Hiện giỏ cá đang trống)',
+                    action: () => window.GameMinigames?.sellAllFish(1.25, 'Quán Ốc & Lẩu Đêm Bờ Kè')
+                });
+            }
+            return list;
         }
     });
 
@@ -1215,7 +1228,7 @@
             D.drawWarmLampPool(c, 610, 260, 195, 95);
         },
         getInteractables(shop) {
-            return [
+            const list = [
                 {
                     id: 'canal_counter', type: 'SHOP_COUNTER', x: 610, y: 310, radius: 125,
                     clickRect: { x: 392, y: 168, w: 436, h: 142 },
@@ -1224,6 +1237,19 @@
                     action: () => useShopCounter()
                 }
             ];
+            if (shop && shop.name.includes('TIỆM CÁ')) {
+                const fishCount = window.GameMinigames?.getFishBagCount?.() || 0;
+                list.push({
+                    id: 'canal_fish_buy', type: 'SHOP_PROP', x: 865, y: 310, radius: 96,
+                    clickRect: { x: 815, y: 210, w: 108, h: 100 },
+                    hintX: 865, hintY: 192, hint: '🐟 Bán cá +25% [E]',
+                    label: fishCount > 0
+                        ? `🐟 Tiệm Cá Chợ Kênh thu mua Giỏ Cá (${fishCount} con) giá +25% · Nhấn [E] bán ngay!`
+                        : '🐟 Tiệm Cá Chợ Kênh thu mua cá câu tươi sống giá +25% (Hiện giỏ cá đang trống)',
+                    action: () => window.GameMinigames?.sellAllFish(1.25, 'Tiệm Cá Chợ Kênh')
+                });
+            }
+            return list;
         }
     });
 
@@ -1321,6 +1347,21 @@
                         c.fillStyle = '#fff3b0';
                         c.fillText('🚲 Quầy Thuê / Trả Xe Đạp (20k) [E]', 610, 278);
                         c.restore();
+
+                        // Bảng đăng ký Giải Đua Xe Đạp Ven Biển
+                        pOutlinedRect(c, 810, 214, 80, 62, '#117864');
+                        pRect(c, 815, 219, 70, 52, '#fff6e5');
+                        pRect(c, 815, 219, 70, 16, '#f0b643');
+                        c.save();
+                        c.textAlign = 'center';
+                        c.font = "bold 9.5px 'Chakra Petch', sans-serif";
+                        c.fillStyle = PAL.OUTLINE;
+                        c.fillText('🏁 ĐUA XE', 850, 231);
+                        c.fillStyle = '#c84b31';
+                        c.fillText('500m', 850, 249);
+                        c.fillStyle = '#1e8449';
+                        c.fillText('250k [E]', 850, 264);
+                        c.restore();
                     }
                 },
                 { sortY: 398, draw: (c) => drawBikeRack(c, 86, 318, ['#c84b31', '#3b78b8', '#e5a93c']) },
@@ -1341,6 +1382,13 @@
                     hintX: 610, hintY: 152, hint: '🚲 Thuê xe [E]',
                     label: '🚲 Quầy Thuê Xe Đạp · Nhấn [E] thuê xe 20.000đ chạy vi vu Khu Đón Gió!',
                     action: () => useShopCounter()
+                },
+                {
+                    id: 'bike_race_board', type: 'SHOP_PROP', x: 848, y: 306, radius: 95,
+                    clickRect: { x: 798, y: 210, w: 104, h: 96 },
+                    hintX: 848, hintY: 192, hint: '🏁 Đua xe đạp [E]',
+                    label: '🏁 Giải Đua Xe Đạp Ven Biển 500m (Thưởng 250k & Buff Tốc Độ) · Nhấn [E] thi đấu!',
+                    action: () => window.GameMinigames?.startBikeRace()
                 }
             ];
         }

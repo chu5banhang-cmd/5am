@@ -1124,11 +1124,11 @@ let keys = {
 };
 
 function isAnyModalOpen() {
-    return !!(showSettingsModal || showWeddingPlannerModal || weddingInvitationPopup || showBusRoutes || busScene || grandOpeningScene || showYearSummaryModal || yearTwo.showTrailer || showTVModal || showPCModal || showHandbookModal || showDeliveryModal || showManagementModal || showBankModal || showGarage || showShopMenu || showFestivalPanel || showWallCalendar || showNPCSchedule || showMapModal || selectedRentalModal || showMarketModal || showBrewModal || showSleepSummaryModal || activeDialogueNPC || window.GameInteriors?.isWardrobeOpen());
+    return !!(showSettingsModal || showWeddingPlannerModal || weddingInvitationPopup || showBusRoutes || busScene || grandOpeningScene || showYearSummaryModal || yearTwo.showTrailer || showTVModal || showPCModal || showHandbookModal || showDeliveryModal || showManagementModal || showBankModal || showGarage || showShopMenu || showFestivalPanel || showWallCalendar || showNPCSchedule || showMapModal || selectedRentalModal || showMarketModal || showBrewModal || showSleepSummaryModal || activeDialogueNPC || window.GameInteriors?.isWardrobeOpen() || window.GameMinigames?.isOpen() || window.GameFestivals?.isOpen());
 }
 
 function isTimePausedModalOpen() {
-    return !!(showSettingsModal || showWeddingPlannerModal || weddingInvitationPopup || showBusRoutes || busScene || grandOpeningScene || showYearSummaryModal || yearTwo.showTrailer || showTVModal || showPCModal || showHandbookModal || showDeliveryModal || showManagementModal || showBankModal || showGarage || showShopMenu || showFestivalPanel || showWallCalendar || showNPCSchedule || showMapModal || selectedRentalModal || showMarketModal || showSleepSummaryModal || activeDialogueNPC || window.GameInteriors?.isWardrobeOpen());
+    return !!(showSettingsModal || showWeddingPlannerModal || weddingInvitationPopup || showBusRoutes || busScene || grandOpeningScene || showYearSummaryModal || yearTwo.showTrailer || showTVModal || showPCModal || showHandbookModal || showDeliveryModal || showManagementModal || showBankModal || showGarage || showShopMenu || showFestivalPanel || showWallCalendar || showNPCSchedule || showMapModal || selectedRentalModal || showMarketModal || showSleepSummaryModal || activeDialogueNPC || window.GameInteriors?.isWardrobeOpen() || window.GameMinigames?.isOpen() || window.GameFestivals?.isOpen());
 }
 
 function closeAllModals() {
@@ -1155,6 +1155,8 @@ function closeAllModals() {
     showMarketModal = false;
     showBrewModal = false;
     window.GameInteriors?.closeWardrobe();
+    window.GameMinigames?.closeAll();
+    window.GameFestivals?.closePanel();
     if (activeDialogueNPC?.briefingLines) delete activeDialogueNPC.briefingLines;
     activeDialogueNPC = null;
 }
@@ -1203,6 +1205,16 @@ window.addEventListener('keydown', function (e) {
         if (!e.repeat && /^[1-3]$/.test(low)) departByBus(busRoutes[Number(low) - 1]);
         return;
     }
+    if (window.GameMinigames?.isOpen()) {
+        resetAllMovementKeys();
+        window.GameMinigames.handleKeyDown(e);
+        return;
+    }
+    if (window.GameFestivals?.isOpen()) {
+        resetAllMovementKeys();
+        window.GameFestivals.handleKeyDown(e);
+        return;
+    }
     if (!isAnyModalOpen()) {
         if (e.key in keys) keys[e.key] = true;
         if (low in keys) keys[low] = true;
@@ -1217,6 +1229,9 @@ window.addEventListener('keydown', function (e) {
                 GameAudio?.playClick();
             } else if (low === '2') {
                 handbookTab = 'schedule';
+                GameAudio?.playClick();
+            } else if (low === '3') {
+                handbookTab = 'fun';
                 GameAudio?.playClick();
             } else if (low === 'l' && !e.repeat) {
                 toggleNPCSchedule();
@@ -1318,6 +1333,9 @@ window.addEventListener('keydown', function (e) {
             } else if (low === '2') {
                 handbookTab = 'schedule';
                 scheduleZone = currentGameState === GAME_STATES.PLAYING_HOME ? 'HOME_STREET' : (currentZone || 'HOME_STREET');
+                GameAudio?.playClick();
+            } else if (low === '3') {
+                handbookTab = 'fun';
                 GameAudio?.playClick();
             } else if (low === 'l' && !e.repeat) {
                 toggleNPCSchedule();
@@ -1434,6 +1452,8 @@ window.addEventListener('keydown', function (e) {
 });
 
 window.addEventListener('keyup', function (e) {
+    window.GameMinigames?.handleKeyUp(e);
+    window.GameFestivals?.handleKeyUp(e);
     if (e.key in keys) keys[e.key] = false;
     const low = e.key.toLowerCase();
     if (low in keys) keys[low] = false;
@@ -6406,7 +6426,9 @@ function confirmStartNextDay() {
     deliveryOffers = [];
     activeDeliveryOrder = null;
     deliveryCompletedToday = 0;
+    const lotteryAutoNews = window.GameMinigames?.onBeforeNextDay?.() || [];
     playerStats.day += 1;
+    window.GameMinigames?.onStartNewDay?.(playerStats.day);
     playerStats.dayOfYear += 1;
     if (playerStats.dayOfYear > GAME_CONFIG.TIME.DAYS_PER_YEAR) {
         playerStats.dayOfYear = 1;
@@ -6503,6 +6525,9 @@ function confirmStartNextDay() {
 
     settleBusinesses();
     advanceNPCCouplesForNewDay();
+    if (lotteryAutoNews.length) {
+        businessNews.push(...lotteryAutoNews);
+    }
     if (idleRepPenaltyMsg) {
         businessNews.push(idleRepPenaltyMsg);
     }
@@ -6636,7 +6661,11 @@ function clearFestivalOrders() {
 
 function openFestivalPanel() {
     closeAllModals();
-    showFestivalPanel = true;
+    if (window.GameFestivals) {
+        window.GameFestivals.openPanel();
+    } else {
+        showFestivalPanel = true;
+    }
 }
 
 function openFestivalStall() {
@@ -6745,7 +6774,7 @@ function getWaitingCustomersAtSpot(spotId) {
     return streetCustomers.filter((c) => c.state === 'waiting_order' && c.targetSpotId === spotId);
 }
 
-function brewAndSellDrink(recipe) {
+function brewAndSellDrink(recipe, manualResult = null) {
     if (!recipe) return;
     if (!isRecipeUnlocked(recipe.id)) {
         GameAudio?.playClick();
@@ -6778,7 +6807,8 @@ function brewAndSellDrink(recipe) {
     const help = spouse && spotId === 'cart_mobile' && !Object.keys(rentedProperties).length
         ? marriageProfiles[spouse.id][1] : 0;
     const prevRank = getBaristaRank();
-    const energyCost = Math.max(1, recipe.energyCost - help - prevRank.energySave - (businesses[spotId]?.upgrades?.machine?1:0));
+    const inspEnergySave = window.GameMinigames?.getBrewEnergyBonusSave?.() || 0;
+    const baseEnergyCost = Math.max(1, recipe.energyCost - help - prevRank.energySave - inspEnergySave - (businesses[spotId]?.upgrades?.machine?1:0));
     if (playerStats.energy <= 0) {
         triggerHospitalization();
         return;
@@ -6793,6 +6823,16 @@ function brewAndSellDrink(recipe) {
         }
     }
 
+    // Nếu người chơi đang bật chế độ Pha Phin Thủ Công -> mở minigame 3 nhịp trước khi chốt đơn
+    if (!manualResult && window.GameMinigames?.isManualBrewMode?.()) {
+        window.GameMinigames.startPhinBrewMinigame(recipe, Boolean(matchedCustomer.isVipReviewer), (res) => {
+            brewAndSellDrink(recipe, res);
+        });
+        return;
+    }
+
+    const energyCost = Math.max(1, baseEnergyCost - (manualResult?.energyRefund || 0));
+
     GameAudio?.playBrew();
     setTimeout(() => GameAudio?.playCoin(), 200);
 
@@ -6803,7 +6843,7 @@ function brewAndSellDrink(recipe) {
     playerStats.energy = Math.max(0, playerStats.energy - energyCost);
     playerStats.hour += (help ? 5 : 10) / 60;
 
-    // Tính giá bán theo hệ số Khu Phố + Cấp Barista
+    // Tính giá bán theo hệ số Khu Phố + Cấp Barista + Buff Cảm Hứng + Tip Pha Phin
     const zInfo = GAME_CONFIG.ZONES[currentZone];
     const mult = zInfo && zInfo.priceMultiplier ? zInfo.priceMultiplier : 1.0;
     const business=businesses[spotId];
@@ -6811,13 +6851,23 @@ function brewAndSellDrink(recipe) {
     const partnerShare = business?.partner?.share || 0;
     const reputationBonus=1+Math.min(0.15,customerReputation/500);
     const eventPriceMult = getDailyEventPriceMult(currentZone);
-    const grossPrice = Math.round(recipe.baseSellPrice * mult * eventPriceMult * priceOptions[dailyPriceIndex] * reputationBonus * prevRank.priceMult / 1000) * 1000;
+    const inspMult = window.GameMinigames?.getBrewPriceMultiplier?.() || 1.0;
+    const grossPrice = Math.round(recipe.baseSellPrice * mult * eventPriceMult * inspMult * priceOptions[dailyPriceIndex] * reputationBonus * prevRank.priceMult / 1000) * 1000;
     const regularBonus = matchedCustomer.isRegularOrder ? Math.round(grossPrice * 0.1) : 0;
     const spouseCafeBonus = spouse && businesses[spotId]?.type.id === 'cafe' ? Math.round(grossPrice * 0.1) : 0;
     const cartSeatingTip = spotId === 'cart_mobile' && coffeeCart.seating ? 2000 : 0;
     const isVip = Boolean(matchedCustomer.isVipReviewer);
     const vipTip = isVip ? Math.round(grossPrice * 0.8) : 0;
-    const finalPrice = grossPrice + regularBonus + spouseCafeBonus + cartSeatingTip + vipTip - Math.round(grossPrice * partnerShare);
+    const phinTip = manualResult?.tipMult ? Math.round(grossPrice * manualResult.tipMult) : 0;
+    const finalPrice = grossPrice + regularBonus + spouseCafeBonus + cartSeatingTip + vipTip + phinTip - Math.round(grossPrice * partnerShare);
+    if (manualResult?.repBonus) {
+        customerReputation = Math.min(100, customerReputation + manualResult.repBonus);
+    }
+    if (manualResult?.quality === 'perfect') {
+        addScreenPopup(500, 152, `🌟 PHIN VÀNG SÀI GÒN! (+${moneyLabel(phinTip)} Tip, +${manualResult.repBonus} Uy tín)`, "#f0b643");
+    } else if (manualResult?.quality === 'good') {
+        addScreenPopup(500, 152, `👍 PHA PHIN ĐẬM ĐÀ! (+${moneyLabel(phinTip)} Tip)`, "#58d68d");
+    }
 
     playerStats.money += finalPrice;
     recordChapterAction('sales');
@@ -7049,6 +7099,12 @@ function triggerInteractable(inter) {
         );
     } else if (inter.type === 'DELIVERY_NPC') {
         deliverActiveOrder();
+    } else if (inter.type === 'LOTTERY_STALL') {
+        window.GameMinigames?.openLotteryModal();
+    } else if (inter.type === 'FISHING_SPOT') {
+        window.GameMinigames?.startFishing(inter.data);
+    } else if (inter.type === 'BIKE_RACE') {
+        window.GameMinigames?.startBikeRace();
     } else if (inter.type === 'NPC') {
         openNPCDialogue(inter.data);
     }
@@ -7961,6 +8017,9 @@ function switchZone(targetZone, newX, newY, newDir, fromHome = false) {
     if (zInfo && !seizedOnReturn) {
         showToast("📍 Đã đến: " + zInfo.name + " (Giá bán đồ uống x" + (zInfo.priceMultiplier || 1) + ")", 160);
     }
+    if (targetZone === 'PARK') {
+        window.GameMinigames?.maybeStartFestivalIntro?.();
+    }
     if (targetZone !== 'HOME_STREET') completeTutorialStep(4);
 }
 
@@ -8003,6 +8062,14 @@ canvas.addEventListener('click', function (event) {
         const route = busRoutes.find((_, index) =>
             mouseX >= 240 && mouseX <= 760 && mouseY >= 244 + index * 67 && mouseY <= 297 + index * 67);
         if (route) departByBus(route);
+        return;
+    }
+    if (window.GameMinigames?.isOpen()) {
+        window.GameMinigames.handleClick(mouseX, mouseY);
+        return;
+    }
+    if (window.GameFestivals?.isOpen()) {
+        window.GameFestivals.handleClick(mouseX, mouseY);
         return;
     }
     if (currentGameState === GAME_STATES.PLAYING_STREET && currentZone === busTerminal.zone && !indoorShop && !isAnyModalOpen()) {
@@ -8125,6 +8192,8 @@ canvas.addEventListener('click', function (event) {
             }
             playerFormFields.style.display = 'none';
             birthdayField.hidden = true;
+            window.GameMinigames?.reset?.();
+            window.GameFestivals?.reset?.();
             currentGameState = GAME_STATES.INTRO;
             introVideo.volume = masterVolume;
             introVideo.muted = masterVolume === 0;
@@ -8312,6 +8381,7 @@ canvas.addEventListener('click', function (event) {
             return;
         }
         if (showTVModal) {
+            if (window.GameMinigames?.handleTVLotteryClick(mouseX, mouseY)) return;
             showTVModal = false;
             GameAudio?.playModalClose();
             return;
@@ -8505,6 +8575,10 @@ canvas.addEventListener('click', function (event) {
                 }
             }
 
+            if (window.GameMinigames?.handleStreetWorldClick(currentZone, worldClickX, worldClickY)) {
+                return;
+            }
+
         }
     }
 });
@@ -8559,7 +8633,7 @@ function updatePlayerMovement(minX, maxX, minY, maxY, colliders = null) {
         }
 
         const len = Math.hypot(dx, dy);
-        const speed = player.speed * (activeVehicle?.speed ?? 1) * (cartServiced && coffeeCart.isPushed ? 1.2 : 1) * (ridingBicycle && currentZone === 'BREEZE_AREA' ? 1.65 : 1);
+        const speed = player.speed * (activeVehicle?.speed ?? 1) * (cartServiced && coffeeCart.isPushed ? 1.2 : 1) * (ridingBicycle && currentZone === 'BREEZE_AREA' ? 1.65 : 1) * (window.GameMinigames?.getMoveSpeedMultiplier?.() || 1);
         const stepX = (dx / len) * speed * dt;
         const stepY = (dy / len) * speed * dt;
 
@@ -9879,6 +9953,9 @@ function updateStreet() {
     }
 
     const festival = currentZone === 'PARK' ? getTodayFestival() : null;
+    if (festival && !isAnyModalOpen()) {
+        if (window.GameMinigames?.maybeStartFestivalIntro?.()) return;
+    }
     const festivalSelling = updateShopCustomers(festival);
     updateMarketInspector();
 
@@ -10049,6 +10126,11 @@ function updateStreet() {
             { zone: 'VUNGTAU_LIGHTHOUSE', x: 1015, y: 1070, item: 'seaSalt', name: 'muối biển', icon: '🧂' }
         ].find((spot) => spot.zone === currentZone && Math.hypot(player.x - spot.x, player.y - spot.y) < 110);
         if (pickup) nearbyInteractable = { type: 'SPECIALTY', item: pickup.item, name: pickup.name, icon: pickup.icon, label: `${pickup.icon} ${pickup.name} · [E] Gom tối đa 2` };
+    }
+
+    if (!nearbyInteractable) {
+        const mgInter = window.GameMinigames?.findStreetInteractable(currentZone, player.x + 18, player.y + 24);
+        if (mgInter) nearbyInteractable = mgInter;
     }
 
     // Kiểm tra đứng gần bất kỳ nhân vật nào (NPC có tên, khách đi dạo, cô hàng rong) để mở Hộp thoại
@@ -10591,14 +10673,19 @@ function drawMenu() {
 }
 
 function handleHandbookModalClick(mx, my) {
-    if (mx >= 270 && mx <= 488 && my >= 36 && my <= 68) {
+    if (mx >= 158 && mx <= 374 && my >= 36 && my <= 68) {
         handbookTab = 'guide';
         GameAudio?.playClick();
         return;
     }
-    if (mx >= 512 && mx <= 730 && my >= 36 && my <= 68) {
+    if (mx >= 392 && mx <= 608 && my >= 36 && my <= 68) {
         handbookTab = 'schedule';
         scheduleZone = currentGameState === GAME_STATES.PLAYING_HOME ? 'HOME_STREET' : (currentZone || 'HOME_STREET');
+        GameAudio?.playClick();
+        return;
+    }
+    if (mx >= 626 && mx <= 842 && my >= 36 && my <= 68) {
+        handbookTab = 'fun';
         GameAudio?.playClick();
         return;
     }
@@ -10619,18 +10706,25 @@ function handleHandbookModalClick(mx, my) {
 }
 
 function drawHandbookTabs() {
-    pOutlinedRect(ctx, 270, 36, 218, 32, handbookTab === 'guide' ? '#f0b643' : '#fff3d6');
-    pOutlinedRect(ctx, 512, 36, 218, 32, handbookTab === 'schedule' ? '#f0b643' : '#fff3d6');
+    pOutlinedRect(ctx, 158, 36, 216, 32, handbookTab === 'guide' ? '#f0b643' : '#fff3d6');
+    pOutlinedRect(ctx, 392, 36, 216, 32, handbookTab === 'schedule' ? '#f0b643' : '#fff3d6');
+    pOutlinedRect(ctx, 626, 36, 216, 32, handbookTab === 'fun' ? '#f0b643' : '#fff3d6');
     ctx.textAlign = 'center';
     ctx.fillStyle = '#493437';
-    ctx.font = "bold 13px 'Chakra Petch', sans-serif";
-    ctx.fillText('1. 📖 Sổ tay', 379, 57);
-    ctx.fillText('2. 👥 Lịch nhân vật [L]', 621, 57);
+    ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
+    ctx.fillText('1. 📖 Sổ tay', 266, 57);
+    ctx.fillText('2. 👥 Lịch nhân vật [L]', 500, 57);
+    ctx.fillText('3. 🎮 Giải trí & Sưu tập', 734, 57);
 }
 
 function drawHandbookModal() {
     if (handbookTab === 'schedule') {
         drawNPCSchedulePanel();
+        drawHandbookTabs();
+        return;
+    }
+    if (handbookTab === 'fun') {
+        window.GameMinigames?.drawHandbookFunTab?.();
         drawHandbookTabs();
         return;
     }
@@ -10784,9 +10878,15 @@ function getCanvasPointerPos(event) {
 }
 
 canvas.addEventListener('pointerdown', (event) => {
-    if (!showSettingsModal) return;
     if (window.GameAudio) GameAudio.unlock();
     const { x, y } = getCanvasPointerPos(event);
+    if (window.GameMinigames?.isOpen()) {
+        if (window.GameMinigames.handlePointerDown(x, y)) return;
+    }
+    if (window.GameFestivals?.isOpen()) {
+        if (window.GameFestivals.handlePointerDown(x, y)) return;
+    }
+    if (!showSettingsModal) return;
     if (x >= 278 && x <= 670 && y >= 246 && y <= 280) {
         activeSettingsSlider = 'bgm';
         setBgmVolume((Math.max(296, Math.min(652, x)) - 296) / 356);
@@ -10797,6 +10897,10 @@ canvas.addEventListener('pointerdown', (event) => {
 });
 
 window.addEventListener('pointermove', (event) => {
+    if (window.GameFestivals?.isOpen()) {
+        const { x, y } = getCanvasPointerPos(event);
+        window.GameFestivals.handlePointerMove(x, y);
+    }
     if (!showSettingsModal || !activeSettingsSlider) return;
     const { x } = getCanvasPointerPos(event);
     const ratio = (Math.max(296, Math.min(652, x)) - 296) / 356;
@@ -10805,6 +10909,8 @@ window.addEventListener('pointermove', (event) => {
 });
 
 window.addEventListener('pointerup', () => {
+    window.GameMinigames?.handlePointerUp();
+    window.GameFestivals?.handlePointerUp();
     if (activeSettingsSlider === 'sfx') previewSettingSound();
     activeSettingsSlider = null;
 });
@@ -11332,15 +11438,28 @@ function drawMarketModal() {
         ctx.fillText("MUA: 250.000đ", 705, bpY + 33);
     }
 
-    pOutlinedRect(ctx, 430, 492, 140, 42, "#c84b31");
+    const tkNow = window.GameMinigames?.getLotteryTicketsToday?.() || 0;
+    const tkMax = window.GameMinigames?.getLotteryMaxTickets?.() || 3;
+    pOutlinedRect(ctx, 240, 492, 250, 42, "#f0b643");
+    ctx.fillStyle = PAL.OUTLINE;
+    ctx.font = "bold 13.5px 'Chakra Petch', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(`🎟️ VÉ SỐ KIẾN THIẾT 10k (${tkNow}/${tkMax})`, 365, 518);
+
+    pOutlinedRect(ctx, 510, 492, 250, 42, "#c84b31");
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 14px 'Chakra Petch', sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText("ĐÓNG [Q]", 500, 518);
+    ctx.fillText("ĐÓNG [Q]", 635, 518);
 }
 
 function handleMarketModalClick(mx, my) {
-    if (mx >= 430 && mx <= 570 && my >= 492 && my <= 534) {
+    if (mx >= 240 && mx <= 490 && my >= 492 && my <= 534) {
+        showMarketModal = false;
+        window.GameMinigames?.openLotteryModal();
+        return;
+    }
+    if (mx >= 510 && mx <= 760 && my >= 492 && my <= 534) {
         showMarketModal = false;
         return;
     }
@@ -11365,12 +11484,12 @@ function handleMarketModalClick(mx, my) {
 function getBrewModalLayout(count) {
     const compact = count > 6;
     const mx = 602;
-    const my = compact ? 78 : 152;
+    const my = compact ? 64 : 132;
     const mw = 384;
-    const mh = compact ? 544 : 468;
-    const listTop = my + 82;
-    const rowStep = compact ? Math.floor((mh - 104) / count) : 58;
-    const rowH = compact ? Math.max(40, rowStep - 5) : 52;
+    const mh = compact ? 564 : 494;
+    const listTop = my + 108;
+    const rowStep = compact ? Math.floor((mh - 130) / count) : 58;
+    const rowH = compact ? Math.max(38, rowStep - 5) : 52;
     return { mx, my, mw, mh, listTop, rowStep, rowH, compact };
 }
 
@@ -11381,10 +11500,13 @@ function drawBrewModal() {
     const layout = getBrewModalLayout(recipes.length);
     const { mx, my, mw, mh, listTop, rowStep, rowH, compact } = layout;
     const zInfo = GAME_CONFIG.ZONES[currentZone];
-    const mult = (zInfo && zInfo.priceMultiplier ? zInfo.priceMultiplier : 1.0) * getDailyEventPriceMult(currentZone);
+    const inspMult = window.GameMinigames?.getBrewPriceMultiplier?.() || 1.0;
+    const inspEnergySave = window.GameMinigames?.getBrewEnergyBonusSave?.() || 0;
+    const mult = (zInfo && zInfo.priceMultiplier ? zInfo.priceMultiplier : 1.0) * getDailyEventPriceMult(currentZone) * inspMult;
     const spotId = activeBrewSpot ? activeBrewSpot.spotId : null;
     const waitingHere = spotId ? getWaitingCustomersAtSpot(spotId) : [];
     const rank = getBaristaRank();
+    const isManualPhin = Boolean(window.GameMinigames?.isManualBrewMode?.());
 
     drawStandardModalFrame({
         x: mx,
@@ -11397,16 +11519,30 @@ function drawBrewModal() {
     });
 
     // Thanh trạng thái khách đang gọi món
-    pOutlinedRect(ctx, mx + 14, my + 48, mw - 28, 28, waitingHere.length > 0 ? "#e8f6e8" : "#fbeee6");
+    pOutlinedRect(ctx, mx + 14, my + 48, mw - 28, 26, waitingHere.length > 0 ? "#e8f6e8" : "#fbeee6");
     ctx.fillStyle = waitingHere.length > 0 ? "#2e592c" : "#c0392b";
     ctx.font = "bold 12px 'Chakra Petch', sans-serif";
+    ctx.textAlign = "center";
     if (waitingHere.length > 0) {
         const rcp = getRecipeByIndex(waitingHere[0].wantedRecipeIdx);
         const vipTag = waitingHere[0].isVipReviewer ? "⭐ VIP gọi: " : "🙋 Khách gọi: ";
-        ctx.fillText(vipTag + rcp.icon + " " + rcp.name, mx + mw / 2, my + 67);
+        ctx.fillText(vipTag + rcp.icon + " " + rcp.name, mx + mw / 2, my + 65);
     } else {
-        ctx.fillText("⏳ Đang chờ khách lại quầy gọi món...", mx + mw / 2, my + 67);
+        ctx.fillText("⏳ Đang chờ khách lại quầy gọi món...", mx + mw / 2, my + 65);
     }
+
+    // Nút gạt Chế độ Pha Nhanh vs Pha Phin Thủ Công (+35% Tip)
+    pOutlinedRect(ctx, mx + 14, my + 78, mw - 28, 24, isManualPhin ? "#f0b643" : "#e9dec7");
+    ctx.fillStyle = isManualPhin ? "#4a2511" : "#5c4033";
+    ctx.font = "bold 11.5px 'Chakra Petch', sans-serif";
+    ctx.fillText(
+        isManualPhin
+            ? "🔥 PHA PHIN THỦ CÔNG: ĐANG BẬT (+35% Tip · Bấm để tắt)"
+            : "⚡ Pha Nhanh · Bấm để bật 🔥 Pha Phin Thủ Công (+35% Tip)",
+        mx + mw / 2,
+        my + 94,
+        mw - 38
+    );
 
     // Danh sách các món nước (3 món đầu + 3 món nhiệm vụ mở khóa + tối đa 3 món Signature)
     const business = spotId ? businesses[spotId] : null;
@@ -11447,7 +11583,7 @@ function drawBrewModal() {
         const sellPrice = grossPrice + regularBonus + spouseCafeBonus + cartSeatingTip + vipTip - Math.round(grossPrice * partnerShare);
         const help = spouse && spotId === 'cart_mobile' && !Object.keys(rentedProperties).length
             ? marriageProfiles[spouse.id][1] : 0;
-        const effEnergy = Math.max(1, rcp.energyCost - help - rank.energySave - (business?.upgrades?.machine ? 1 : 0));
+        const effEnergy = Math.max(1, rcp.energyCost - help - rank.energySave - inspEnergySave - (business?.upgrades?.machine ? 1 : 0));
         const hasIng = Object.entries(rcp.need).every(([k, v]) => (inventory[k] || 0) >= v);
         const isOrdered = Boolean(matchedWait);
         const isSig = Boolean(rcp.mentorId);
@@ -11510,6 +11646,18 @@ function handleBrewModalClick(mx, my) {
         (mx >= panelX + panelW - 42 && mx <= panelX + panelW - 12 && my >= panelY + 10 && my <= panelY + 38)
     ) {
         showBrewModal = false;
+        return;
+    }
+
+    // Bật/tắt chế độ Pha Phin Thủ Công
+    if (mx >= panelX + 14 && mx <= panelX + panelW - 14 && my >= panelY + 78 && my <= panelY + 102) {
+        const enabled = window.GameMinigames?.toggleManualBrewMode?.();
+        showToast(
+            enabled
+                ? "🔥 Đã bật Pha Phin Thủ Công! Canh 3 nhịp nhận tới +35% Tip & +2 Uy tín!"
+                : "⚡ Đã chuyển về Pha Nhanh 1 chạm.",
+            200
+        );
         return;
     }
 
@@ -12381,6 +12529,7 @@ function drawHome() {
         ctx.textAlign = "left";
         ctx.fillText(`🔥 GIỜ CAO ĐIỂM VIP (${secsLeft}s · Khách x1.6)`, 24, (activeDeliveryOrder ? 152 : 118) + 17);
     }
+    window.GameMinigames?.drawActiveBuffBadges?.();
 
     drawInteractionBanner();
     drawGuideCompassAndBeacon();
@@ -12740,11 +12889,11 @@ function drawTVModal() {
     pRect(ctx, 0, 0, canvas.width, canvas.height, "rgba(18, 14, 16, 0.78)");
     drawStandardModalFrame({
         x: 200,
-        y: 120,
+        y: 112,
         w: 600,
-        h: 400,
-        title: "📺 BẢN TIN DỰ BÁO THỜI TIẾT SÀI GÒN",
-        titleSize: 17,
+        h: 458,
+        title: "📺 TIVI SÀI GÒN · THỜI TIẾT & XỔ SỐ KIẾN THIẾT",
+        titleSize: 16.5,
         closeButton: false
     });
 
@@ -12788,10 +12937,13 @@ function drawTVModal() {
         : "📅 Hỏi thăm Chú Tư Thành ngoài hẻm để cập nhật tin tức khu phố!";
     ctx.fillText(festMsg, 500, 415, 500);
 
-    pOutlinedRect(ctx, 410, 450, 180, 40, "#547d4e");
+    window.GameMinigames?.drawTVLotteryStrip?.();
+
+    pOutlinedRect(ctx, 410, 518, 180, 38, "#547d4e");
+    ctx.textAlign = "center";
     ctx.fillStyle = "#fff6e4";
     ctx.font = "bold 14px 'Chakra Petch', sans-serif";
-    ctx.fillText("ĐÓNG TIVI [Q / Click]", 500, 475);
+    ctx.fillText("ĐÓNG TIVI [Q / Click]", 500, 542);
 }
 
 function drawBikeFrame(c, x, y, color) {
@@ -13441,6 +13593,7 @@ function drawStreet() {
         }
     }
     drawDirectionSignpostsInWorld();
+    window.GameMinigames?.drawWorldMarkers?.(ctx);
     for (const spot of npcMeetingSpots) {
         pOutlinedRect(ctx, spot.x - 54, spot.y - 42, 108, 20, "#ecd3ab");
         ctx.fillStyle = PAL.OUTLINE;
@@ -13505,6 +13658,7 @@ function drawStreet() {
         ctx.textAlign = "left";
         ctx.fillText(`🔥 GIỜ CAO ĐIỂM VIP (${secsLeft}s · Khách x1.6)`, 24, (activeDeliveryOrder ? 152 : 118) + 17);
     }
+    window.GameMinigames?.drawActiveBuffBadges?.();
 
     drawInteractionBanner();
     drawGuideCompassAndBeacon();
@@ -14180,10 +14334,16 @@ function gameLoop(now = performance.now()) {
     }
 
     checkDeliveryExpiration();
+    if (currentGameState === GAME_STATES.PLAYING_HOME || currentGameState === GAME_STATES.PLAYING_STREET) {
+        window.GameMinigames?.updateFrame?.(dt);
+        window.GameFestivals?.updateFrame?.(dt);
+    }
     if (showHandbookModal) drawHandbookModal();
     if (showDeliveryModal) drawDeliveryModal();
     if (showWeddingPlannerModal) drawWeddingPlannerModal();
     if (weddingInvitationPopup) drawWeddingInvitationPopup();
+    window.GameMinigames?.drawModal?.();
+    window.GameFestivals?.draw?.();
     if (showSettingsModal) drawSettingsModal();
     if (typeof updateMobileControlsUI === 'function') updateMobileControlsUI();
 
@@ -14295,7 +14455,9 @@ function exportSaveData() {
         vipSpawnedToday,
         activeDeliveryOrder,
         deliveryCompletedToday,
-        pendingOpeningEvents: pendingOpeningEvents.map((e) => ({ ...e }))
+        pendingOpeningEvents: pendingOpeningEvents.map((e) => ({ ...e })),
+        minigames: window.GameMinigames?.exportData?.() || null,
+        festivalRewardedDay: window.GameFestivals?.getRewardedDay?.() || 0
     };
 }
 
@@ -14483,6 +14645,8 @@ function applySaveData(data) {
     activeDeliveryOrder = data.activeDeliveryOrder || null;
     deliveryCompletedToday = data.deliveryCompletedToday || 0;
     deliveryOffers = [];
+    window.GameMinigames?.importData?.(data.minigames || null);
+    window.GameFestivals?.setRewardedDay?.(data.festivalRewardedDay || 0);
     lyingOnHospitalBed = false;
     faintedInHospital = false;
     sleepForcedByMidnight = false;
@@ -14954,6 +15118,9 @@ let updateMobileControlsUI = () => {};
                 BACKPACK: '🎒 Mua ba lô',
                 SPECIALTY: '🧺 Gom hàng',
                 BICYCLE: ridingBicycle ? '🚲 Trả xe' : '🚲 Thuê xe',
+                LOTTERY_STALL: '🎟️ Vé số',
+                FISHING_SPOT: '🎣 Câu cá',
+                BIKE_RACE: '🏁 Đua xe',
                 FESTIVAL: '🎉 Lễ hội',
                 FESTIVAL_STALL: '☕ Quầy hội',
                 WEDDING: '💍 Cử hành'

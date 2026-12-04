@@ -2334,8 +2334,25 @@
             items.push({ sortY: 590, draw: (c) => drawProduceCrateIsland(c, 88, 492, 286, 98, 'fruit') });
             items.push({ sortY: 770, draw: (c) => drawProduceCrateIsland(c, 88, 692, 230, 78, 'grocery') });
 
-            // Đảo kệ sữa đặc & Tủ bánh mì nóng ở giữa sảnh
-            items.push({ sortY: 590, draw: (c) => drawProduceCrateIsland(c, 486, 504, 170, 86, 'grocery') });
+            // Đảo kệ sữa đặc & Khay Vé Số Kiến Thiết + Tủ bánh mì nóng ở giữa sảnh
+            items.push({
+                sortY: 590,
+                draw: (c) => {
+                    drawProduceCrateIsland(c, 486, 504, 170, 86, 'grocery');
+                    // Khay vé số kiến thiết nổi bật trên kệ
+                    pOutlinedRect(c, 526, 500, 68, 30, '#f0b643');
+                    pRect(c, 530, 504, 60, 10, '#c84b31');
+                    pRect(c, 530, 515, 60, 11, '#fffdf5');
+                    c.save();
+                    c.textAlign = 'center';
+                    c.font = "bold 9px 'Chakra Petch', sans-serif";
+                    c.fillStyle = '#ffffff';
+                    c.fillText('VÉ SỐ', 560, 512);
+                    c.fillStyle = '#c84b31';
+                    c.fillText('🎟️ 10k', 560, 524);
+                    c.restore();
+                }
+            });
             items.push({ sortY: 572, draw: (c) => drawBanhMiGlassCase(c, 718, 504) });
 
             // Kho bao tải hạt cà phê & máy xay bên phải
@@ -2430,6 +2447,16 @@
                         ? '🎒 Kệ Ba Lô Đi Tỉnh (Bạn đã sở hữu · Sức chứa 8 đặc sản)'
                         : '🎒 Ba Lô Đi Tỉnh (250.000đ · Mở bán từ Ngày 75) · Nhấn [E] xem/mua',
                     action: () => triggerInteractable({ type: 'BACKPACK' })
+                },
+                {
+                    id: 'coba_lottery_tray',
+                    type: 'SHOP_PROP',
+                    x: 560, y: 584, radius: 86,
+                    clickRect: { x: 500, y: 510, w: 120, h: 74 },
+                    hintX: 560, hintY: 492,
+                    hint: '🎟️ Vé số 10k [E]',
+                    label: '🎟️ Khay Vé Số Kiến Thiết Sài Gòn (10.000đ) · Nhấn [E] chọn số may mắn (16:30 dò trên Tivi)',
+                    action: () => window.GameMinigames?.openLotteryModal()
                 }
             ];
         }
