@@ -39,6 +39,46 @@ const nameInput = document.getElementById('playerNameInput');
 const birthdayField = document.getElementById('playerBirthdayField');
 const birthdayInput = document.getElementById('playerBirthdayInput');
 const playerFormFields = document.getElementById('playerFormFields');
+const shopNameField = document.getElementById('shopNameField');
+const shopNameInput = document.getElementById('shopNameInput');
+
+if (shopNameInput) {
+    shopNameInput.addEventListener('input', () => {
+        if (businessDraft) {
+            businessDraft.customName = shopNameInput.value.trim().slice(0, 24);
+            businessDraft.confirming = false;
+        }
+    });
+    shopNameInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            shopNameInput.blur();
+        }
+    });
+}
+
+function getBusinessDisplayName(business, fallbackRental = null) {
+    const custom = (business?.customName || '').trim();
+    if (custom) return custom;
+    return business?.type?.name || fallbackRental?.name || 'Quán cà phê';
+}
+
+function syncShopNameField() {
+    if (!shopNameField) return;
+    const shouldShow = Boolean(
+        currentGameState === GAME_STATES.PLAYING_STREET &&
+        !indoorShop &&
+        selectedRentalModal &&
+        businessDraft &&
+        !businesses[selectedRentalModal.id]?.pending
+    );
+    if (shopNameField.hidden === shouldShow) {
+        shopNameField.hidden = !shouldShow;
+        if (!shouldShow && document.activeElement === shopNameInput) {
+            shopNameInput.blur();
+        }
+    }
+}
 const PAL = GAME_CONFIG.PALETTE;
 const GAME_STATES = GAME_CONFIG.STATES;
 
@@ -1159,6 +1199,7 @@ function closeAllModals() {
     window.GameFestivals?.closePanel();
     if (activeDialogueNPC?.briefingLines) delete activeDialogueNPC.briefingLines;
     activeDialogueNPC = null;
+    syncShopNameField();
 }
 
 function resetAllMovementKeys() {
@@ -1185,7 +1226,7 @@ window.addEventListener('keydown', function (e) {
         return;
     }
     if (yearTwo.showTrailer && (e.key === 'Enter' || e.key === 'Escape' || e.key.toLowerCase() === 'e')) { yearTwo.showTrailer = false; return; }
-    if ((document.activeElement === nameInput || document.activeElement === birthdayInput || !document.getElementById('authModal')?.hidden)) return;
+    if ((document.activeElement === nameInput || document.activeElement === birthdayInput || document.activeElement === shopNameInput || !document.getElementById('authModal')?.hidden)) return;
     const low = e.key.toLowerCase();
     if (busScene) return;
     if (grandOpeningScene) {
@@ -3664,7 +3705,31 @@ function currentBusiness() {
     return selectedManagementShop ? businesses[selectedManagementShop.id] : null;
 }
 
+const MANAGEMENT_MODAL_LAYOUT = {
+    x: 120,
+    y: 42,
+    w: 760,
+    h: 566,
+    closeTop: { x: 834, y: 48, w: 40, h: 38 },
+    priceCard: { x: 142, y: 162, w: 350, h: 54 },
+    recipeCard: { x: 508, y: 162, w: 350, h: 54 },
+    staffCard: { x: 142, y: 226, w: 716, h: 78 },
+    staffBtn: { x: 654, y: 243, w: 190, h: 44 },
+    upgradeX: 142,
+    upgradeW: 716,
+    upgradeY: 330,
+    upgradeH: 46,
+    upgradeStep: 54,
+    overdueCard: { x: 142, y: 494, w: 716, h: 44 },
+    closeBottom: { x: 410, y: 548, w: 180, h: 42 }
+};
+
+function pointInBox(x, y, box) {
+    return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+}
+
 function drawManagementModal() {
+    const M = MANAGEMENT_MODAL_LAYOUT;
     const shop = selectedManagementShop;
     const business = currentBusiness();
     const upgrades = business?.upgrades || (business ? (business.upgrades = {}) : {});
@@ -3675,72 +3740,177 @@ function drawManagementModal() {
     const rentShare = business ? getBusinessRentDue(business) : (shop?.price || 0);
     const daysLeftRent = getDaysUntilNextRent();
     const isOverdue = Boolean(business?.rentOverdue && business?.overdueAmount > 0);
+    const unlockedBase = getUnlockedBaseRecipes();
+    const focusRecipe = unlockedBase[dailyRecipeIndex % unlockedBase.length] || GAME_CONFIG.RECIPES[0];
+
+    ctx.save();
     pRect(ctx, 0, 0, canvas.width, canvas.height, "rgba(20,14,10,0.8)");
     drawStandardModalFrame({
-        x: 170,
-        y: 72,
-        w: 660,
-        h: 514,
-        title: `QUẢN LÝ · ${bType.name}`,
-        titleSize: 18,
-        closeButton: false
+        x: M.x,
+        y: M.y,
+        w: M.w,
+        h: M.h,
+        title: `⚙️ QUẢN LÝ QUÁN · ${getBusinessDisplayName(business, shop)}`,
+        titleSize: 17,
+        closeButton: true
     });
+
+    ctx.textBaseline = "middle";
+
+    // Khung tóm tắt uy tín & mặt bằng
+    pOutlinedRect(ctx, 142, 98, 716, 54, "#f7e6c4");
     ctx.textAlign = "center";
     ctx.fillStyle = PAL.OUTLINE;
-    ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
-    ctx.fillText(`Uy tín quán ${customerReputation}/100 · Danh tiếng TP ${cityReputation}/100 (Chuẩn ngành: ${bType.idealRep}) · Công suất khách: ${repPct}%`, 500, 134, 620);
+    ctx.font = "bold 12px 'Chakra Petch', sans-serif";
+    ctx.fillText(
+        `⭐ Uy tín quán: ${customerReputation}/100  ·  🏅 Danh tiếng TP: ${cityReputation}/100 (Chuẩn: ${bType.idealRep})  ·  👥 Công suất: ${repPct}%`,
+        500, 115, 696
+    );
     ctx.fillStyle = isOverdue ? "#c0392b" : "#5d4037";
     ctx.fillText(
         isOverdue
-            ? `⚠️ ĐANG NỢ TIỀN MẶT BẰNG: ${moneyLabel(business.overdueAmount)} (Quán tạm ngừng sinh lời)`
-            : `🏠 Tiền mặt bằng định kỳ (mỗi 25 ngày): ${moneyLabel(rentShare)} · Còn ${daysLeftRent} ngày tới kỳ đóng`,
-        500, 158, 620
+            ? `⚠️ ĐANG NỢ MẶT BẰNG: ${moneyLabel(business.overdueAmount)} (Quán tạm ngừng sinh lời)`
+            : `🏠 Thuê mặt bằng (25 ngày/kỳ): ${moneyLabel(rentShare)}  ·  Còn ${daysLeftRent} ngày  ·  Khách quen: ${dailyRegularOrders}/3`,
+        500, 138, 696
     );
-    const unlockedBase = getUnlockedBaseRecipes();
-    const focusRecipe = unlockedBase[dailyRecipeIndex % unlockedBase.length] || GAME_CONFIG.RECIPES[0];
+
+    // Hàng cài đặt: Mức giá bán & Món trọng tâm (2 thẻ song song dễ bấm trên điện thoại)
+    pOutlinedRect(ctx, M.priceCard.x, M.priceCard.y, M.priceCard.w, M.priceCard.h, "#fff3d6");
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#7a553a";
+    ctx.font = "bold 11px 'Chakra Petch', sans-serif";
+    ctx.fillText("💰 MỨC GIÁ BÁN (Chạm để đổi)", M.priceCard.x + M.priceCard.w / 2, M.priceCard.y + 16, M.priceCard.w - 20);
     ctx.fillStyle = PAL.OUTLINE;
-    ctx.fillText(`Giá bán ${(priceOptions[dailyPriceIndex] * 100).toFixed(0)}% · Món trọng tâm ${focusRecipe.name} · Khách quen hôm nay: ${dailyRegularOrders}/3`, 500, 182, 620);
-    pOutlinedRect(ctx, 220, 200, 560, 38, "#fff3d6");
-    ctx.fillText(`Giá bán: ${priceOptions.map((v,i)=>`${i===dailyPriceIndex?'●':'○'} ${Math.round(v*100)}%`).join('   ')}`, 500, 224);
-    pOutlinedRect(ctx, 220, 246, 560, 38, "#fff3d6");
-    ctx.fillText(`Món trọng tâm: ${focusRecipe.name}  ◀ ▶`, 500, 270);
-    shopUpgrades.forEach((upgrade,index) => {
-        const y=294+index*43; const owned=Boolean(upgrades[upgrade.id]);
-        pOutlinedRect(ctx,220,y,560,36,owned?'#b6d6a0':'#fff3d6');
-        ctx.fillText(`${upgrade.name} · ${owned?'Đã mua':moneyLabel(upgrade.price)} · ${upgrade.benefit}`,500,y+23,540);
-    });
-    const staffDesc = business?.type?.id === 'cafe' ? 'Tự bán +240k/ngày (lương 120k)' : 'Tăng +20% lãi ngày (lương 120k)';
-    pOutlinedRect(ctx, 220, 426, 560, 38, hasStaff ? '#b6d6a0' : '#fff3d6');
-    ctx.fillText(`👨‍🍳 Nhân viên đứng quầy: ${hasStaff ? 'Đang thuê (Bấm để nghỉ)' : 'Chưa thuê (Bấm để thuê)'} · ${staffDesc}`, 500, 450, 540);
-    if (isOverdue) {
-        pOutlinedRect(ctx, 220, 472, 560, 38, "#f5b7b1");
-        ctx.fillStyle = "#922b21";
-        ctx.fillText(`💳 Bấm để đóng tiền mặt bằng quá hạn (${moneyLabel(business.overdueAmount)}) & Mở lại quán`, 500, 496, 540);
-        ctx.fillStyle = PAL.OUTLINE;
-    }
-    pOutlinedRect(ctx, 420, 524, 160, 36, "#c84b31");
+    ctx.font = "bold 13px 'Chakra Petch', sans-serif";
+    ctx.fillText(
+        priceOptions.map((v, i) => `${i === dailyPriceIndex ? '●' : '○'} ${Math.round(v * 100)}%`).join('   '),
+        M.priceCard.x + M.priceCard.w / 2, M.priceCard.y + 38, M.priceCard.w - 20
+    );
+
+    pOutlinedRect(ctx, M.recipeCard.x, M.recipeCard.y, M.recipeCard.w, M.recipeCard.h, "#fff3d6");
+    ctx.fillStyle = "#7a553a";
+    ctx.font = "bold 11px 'Chakra Petch', sans-serif";
+    ctx.fillText("☕ MÓN TRỌNG TÂM (Chạm để đổi)", M.recipeCard.x + M.recipeCard.w / 2, M.recipeCard.y + 16, M.recipeCard.w - 20);
+    ctx.fillStyle = PAL.OUTLINE;
+    ctx.font = "bold 13px 'Chakra Petch', sans-serif";
+    ctx.fillText(`◀  ${focusRecipe.name}  ▶`, M.recipeCard.x + M.recipeCard.w / 2, M.recipeCard.y + 38, M.recipeCard.w - 20);
+
+    // Khu vực nổi bật: THUÊ NHÂN VIÊN
+    const staffDesc = business?.type?.id === 'cafe'
+        ? 'Tự động bán +240.000đ/ngày (Lãi ròng +120.000đ/ngày)'
+        : 'Tăng +20% doanh thu mỗi ngày cho cửa hàng';
+    pOutlinedRect(ctx, M.staffCard.x, M.staffCard.y, M.staffCard.w, M.staffCard.h, hasStaff ? "#d5e8c6" : "#fff3d6");
+    pRect(ctx, M.staffCard.x + 2, M.staffCard.y + 2, 8, M.staffCard.h - 4, hasStaff ? "#4f8a46" : "#d98c2b");
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = PAL.OUTLINE;
+    ctx.font = "bold 14.5px 'Chakra Petch', sans-serif";
+    ctx.fillText("👨‍🍳 THUÊ NHÂN VIÊN ĐỨNG QUẦY", M.staffCard.x + 22, M.staffCard.y + 21, 470);
+
+    ctx.fillStyle = hasStaff ? "#256029" : "#9a5a14";
+    ctx.font = "bold 12px 'Chakra Petch', sans-serif";
+    ctx.fillText(
+        hasStaff
+            ? "● Đang thuê nhân viên (Lương: 120.000đ/ngày)"
+            : "○ Chưa thuê nhân viên (Lương: 120.000đ/ngày)",
+        M.staffCard.x + 22, M.staffCard.y + 43, 470
+    );
+
+    ctx.fillStyle = "#5d4037";
+    ctx.font = "11.5px 'Chakra Petch', sans-serif";
+    ctx.fillText(staffDesc, M.staffCard.x + 22, M.staffCard.y + 63, 470);
+
+    // Nút hành động Thuê nhân viên / Cho nghỉ việc rõ ràng bên phải
+    pOutlinedRect(ctx, M.staffBtn.x, M.staffBtn.y, M.staffBtn.w, M.staffBtn.h, hasStaff ? "#c84b31" : "#4f8a46");
+    ctx.textAlign = "center";
     ctx.fillStyle = "#ffffff";
-    ctx.fillText("Đóng [Q]", 500, 548);
+    ctx.font = "bold 13.5px 'Chakra Petch', sans-serif";
+    ctx.fillText(
+        hasStaff ? "✖ CHO NGHỈ VIỆC" : "+ THUÊ NHÂN VIÊN",
+        M.staffBtn.x + M.staffBtn.w / 2, M.staffBtn.y + M.staffBtn.h / 2 + 1, M.staffBtn.w - 14
+    );
+
+    // Khu vực nâng cấp cơ sở vật chất
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#7a553a";
+    ctx.font = "bold 11.5px 'Chakra Petch', sans-serif";
+    ctx.fillText("🛠️ NÂNG CẤP QUÁN", M.upgradeX + 4, M.upgradeY - 12, 300);
+
+    shopUpgrades.forEach((upgrade, index) => {
+        const rowY = M.upgradeY + index * M.upgradeStep;
+        const owned = Boolean(upgrades[upgrade.id]);
+        const canAfford = playerStats.money >= upgrade.price;
+        pOutlinedRect(ctx, M.upgradeX, rowY, M.upgradeW, M.upgradeH, owned ? "#d5e8c6" : "#fff3d6");
+
+        ctx.textAlign = "left";
+        ctx.fillStyle = PAL.OUTLINE;
+        ctx.font = "bold 13px 'Chakra Petch', sans-serif";
+        ctx.fillText(upgrade.name, M.upgradeX + 18, rowY + 15, 490);
+
+        ctx.fillStyle = "#5d4037";
+        ctx.font = "11.5px 'Chakra Petch', sans-serif";
+        ctx.fillText(upgrade.benefit, M.upgradeX + 18, rowY + 34, 490);
+
+        const badgeX = M.upgradeX + M.upgradeW - 190;
+        const badgeY = rowY + 7;
+        const badgeW = 176;
+        const badgeH = 32;
+        pOutlinedRect(ctx, badgeX, badgeY, badgeW, badgeH, owned ? "#4f8a46" : (canAfford ? "#f0b643" : "#cfc2b0"));
+        ctx.textAlign = "center";
+        ctx.fillStyle = owned ? "#ffffff" : PAL.OUTLINE;
+        ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
+        ctx.fillText(owned ? "✓ ĐÃ MUA" : moneyLabel(upgrade.price), badgeX + badgeW / 2, badgeY + badgeH / 2 + 1, badgeW - 12);
+    });
+
+    if (isOverdue) {
+        pOutlinedRect(ctx, M.overdueCard.x, M.overdueCard.y, M.overdueCard.w, M.overdueCard.h, "#f5b7b1");
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#922b21";
+        ctx.font = "bold 13px 'Chakra Petch', sans-serif";
+        ctx.fillText(
+            `💳 Bấm để đóng tiền mặt bằng quá hạn (${moneyLabel(business.overdueAmount)}) & Mở lại quán`,
+            M.overdueCard.x + M.overdueCard.w / 2, M.overdueCard.y + M.overdueCard.h / 2 + 1, M.overdueCard.w - 24
+        );
+    }
+
+    pOutlinedRect(ctx, M.closeBottom.x, M.closeBottom.y, M.closeBottom.w, M.closeBottom.h, "#c84b31");
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 14px 'Chakra Petch', sans-serif";
+    ctx.fillText("✖ Đóng [Q]", M.closeBottom.x + M.closeBottom.w / 2, M.closeBottom.y + M.closeBottom.h / 2 + 1, M.closeBottom.w - 16);
+    ctx.restore();
 }
 
-function handleManagementClick(x,y) {
-    if (x>=420&&x<=580&&y>=524&&y<=560){closeAllModals();return;}
-    if (x>=220&&x<=780&&y>=200&&y<=238){dailyPriceIndex=(dailyPriceIndex+1)%priceOptions.length;return;}
-    if (x>=220&&x<=780&&y>=246&&y<=284){dailyRecipeIndex=(dailyRecipeIndex+1)%getUnlockedBaseRecipes().length;return;}
-    if (x>=220&&x<=780&&y>=426&&y<=464){
-        const business=currentBusiness();
-        if(!business)return;
-        business.hasStaff=!business.hasStaff;
+function handleManagementClick(x, y) {
+    const M = MANAGEMENT_MODAL_LAYOUT;
+    if (pointInBox(x, y, M.closeTop) || pointInBox(x, y, M.closeBottom)) {
+        closeAllModals();
+        return;
+    }
+    if (pointInBox(x, y, M.priceCard)) {
+        dailyPriceIndex = (dailyPriceIndex + 1) % priceOptions.length;
+        GameAudio?.playClick();
+        return;
+    }
+    if (pointInBox(x, y, M.recipeCard)) {
+        dailyRecipeIndex = (dailyRecipeIndex + 1) % getUnlockedBaseRecipes().length;
+        GameAudio?.playClick();
+        return;
+    }
+    if (pointInBox(x, y, M.staffCard)) {
+        const business = currentBusiness();
+        if (!business) return;
+        business.hasStaff = !business.hasStaff;
         GameAudio?.playClick();
         showToast(business.hasStaff
             ? "👨‍🍳 Đã thuê nhân viên đứng quầy (trừ 120.000đ/ngày từ doanh thu)."
             : "👨‍🍳 Đã cho nhân viên nghỉ việc.");
         return;
     }
-    if (x>=220&&x<=780&&y>=472&&y<=510){
-        const business=currentBusiness();
-        if(business?.rentOverdue && business.overdueAmount > 0){
-            if(playerStats.money < business.overdueAmount){
+    if (pointInBox(x, y, M.overdueCard)) {
+        const business = currentBusiness();
+        if (business?.rentOverdue && business.overdueAmount > 0) {
+            if (playerStats.money < business.overdueAmount) {
                 GameAudio?.playError();
                 showToast(`⚠️ Chưa đủ ${moneyLabel(business.overdueAmount)} để thanh toán nợ mặt bằng.`);
                 return;
@@ -3756,15 +3926,24 @@ function handleManagementClick(x,y) {
             return;
         }
     }
-    if (y>=294&&y<423){
-        const upgrade=shopUpgrades[Math.floor((y-294)/43)]; const business=currentBusiness();
-        if(!business||!upgrade)return;
-        business.upgrades ??= {};
-        if(business.upgrades[upgrade.id]){showToast("Mày đã có nâng cấp này.");return;}
-        if(playerStats.money<upgrade.price){showToast("Chưa đủ tiền mua nâng cấp.");return;}
-        playerStats.money-=upgrade.price;business.upgrades[upgrade.id]=true;
-        if(upgrade.id==='seating')customerReputation=Math.min(100,customerReputation+8);
-        showToast("Đã nâng cấp: "+upgrade.name);
+    if (x >= M.upgradeX && x <= M.upgradeX + M.upgradeW) {
+        for (let index = 0; index < shopUpgrades.length; index++) {
+            const rowY = M.upgradeY + index * M.upgradeStep;
+            if (y >= rowY && y <= rowY + M.upgradeH) {
+                const upgrade = shopUpgrades[index];
+                const business = currentBusiness();
+                if (!business || !upgrade) return;
+                business.upgrades ??= {};
+                if (business.upgrades[upgrade.id]) { showToast("Mày đã có nâng cấp này."); return; }
+                if (playerStats.money < upgrade.price) { GameAudio?.playError(); showToast("Chưa đủ tiền mua nâng cấp."); return; }
+                playerStats.money -= upgrade.price;
+                business.upgrades[upgrade.id] = true;
+                if (upgrade.id === 'seating') customerReputation = Math.min(100, customerReputation + 8);
+                GameAudio?.playCoin();
+                showToast("Đã nâng cấp: " + upgrade.name);
+                return;
+            }
+        }
     }
 }
 
@@ -4697,15 +4876,15 @@ function drawShopInterior() {
     pOutlinedRect(ctx, 431, 501, 138, 32, accent);
     ctx.font = "bold 13px 'Chakra Petch', sans-serif";
     ctx.fillStyle = "#fff6e5";
-    ctx.fillText("🚪 Ra ngoài [Q]", 500, 522);
+    ctx.fillText("🚪 Ra ngoài [Q]", 500, 522, 128);
     if (shop.rental) {
         pOutlinedRect(ctx, 582, 501, 152, 32, "#f0b643");
         ctx.fillStyle = PAL.OUTLINE;
         ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
-        ctx.fillText("⚙️ Quản lý quán [K]", 658, 522);
+        ctx.fillText("⚙️ Quản lý quán [K]", 658, 522, 142);
     }
 
-    drawMinimalHUD(shop.name);
+    drawMinimalHUD((shop.rental && businesses[shop.rental.id]?.customName) ? businesses[shop.rental.id].customName : shop.name);
     drawGuideCompassAndBeacon();
     if (showShopMenu) drawShopMenu();
     if(showManagementModal) drawManagementModal();
@@ -7300,10 +7479,12 @@ function attemptRentProperty(rental) {
         showToast(`Cần ${required} danh tiếng thành phố để thuê mặt bằng này (hiện có ${cityReputation}).`);
         return;
     }
-    businessDraft = { typeIndex: 0, offerIndex: 0, offers: getBusinessOffers(), confirming: false };
+    businessDraft = { typeIndex: 0, offerIndex: 0, offers: getBusinessOffers(), confirming: false, customName: '' };
+    if (shopNameInput) shopNameInput.value = '';
+    syncShopNameField();
 }
 
-function completeBusinessRental(rental, type, partner) {
+function completeBusinessRental(rental, type, partner, customName = '') {
     if (rentedProperties[rental.id] || businesses[rental.id]) return;
     const required = getRentalReputationRequirement(rental);
     if (cityReputation < required) {
@@ -7316,10 +7497,12 @@ function completeBusinessRental(rental, type, partner) {
         showToast("Chưa đủ tiền cho phương án này.");
         return;
     }
+    const cleanName = (customName || shopNameInput?.value || '').trim().slice(0, 24);
     GameAudio?.playUnlock();
     playerStats.money -= quote.deposit;
     spouseBusinessFund -= quote.familyFund;
     businesses[rental.id] = { rental, type, partner, quote, zone: currentZone,
+        customName: cleanName,
         pending: Boolean(partner), opensDay: playerStats.day + 1 };
     if (!partner) {
         rentedProperties[rental.id] = true;
@@ -7334,13 +7517,54 @@ function completeBusinessRental(rental, type, partner) {
             rental,
             zone: currentZone,
             type,
+            shopName: cleanName,
             partnerNpc: null,
             shopNumber: Object.keys(rentedProperties).length,
             fromHome: false
         });
     } else {
-        showToast("Đã cọc. Kiểm tra kết quả hùn vốn vào sáng mai.");
+        showToast(cleanName
+            ? `Đã cọc mở "${cleanName}". Kiểm tra kết quả hùn vốn vào sáng mai.`
+            : "Đã cọc. Kiểm tra kết quả hùn vốn vào sáng mai.");
     }
+}
+
+function getBusinessEstimatedDailyNet(business) {
+    if (!business || business.pending || business.rentOverdue) return 0;
+    const share = business.partner?.share || 0;
+    const zone = GAME_CONFIG.ZONES[business.zone] || { priceMultiplier: 1 };
+    const spouseBonus = spouse ? 1.1 : 1;
+    let baseDaily = business.type?.daily || 0;
+    if (business.type?.id === 'cafe' && business.hasStaff) {
+        baseDaily += 240000;
+    }
+    if (baseDaily <= 0) return 0;
+    const repFactor = getBusinessReputationFactor(business.type);
+    const staffMult = (business.hasStaff && business.type?.id !== 'cafe') ? 1.2 : 1;
+    const staffSalary = business.hasStaff ? 120000 : 0;
+    const grossShare = Math.round(baseDaily * repFactor * zone.priceMultiplier * (1 - share) * spouseBonus * staffMult / 1000) * 1000;
+    return Math.max(0, grossShare - staffSalary);
+}
+
+function recordBusinessLiveOrder(business, suggestedAmount) {
+    if (!business || business.pending || business.rentOverdue) return 0;
+    if (business.liveEarnedDay !== playerStats.day) {
+        business.liveEarnedDay = playerStats.day;
+        business.liveEarnedToday = 0;
+        business.liveOrdersToday = 0;
+    }
+    const maxDailyNet = getBusinessEstimatedDailyNet(business);
+    if (maxDailyNet <= 0) return 0;
+    const remaining = Math.max(0, maxDailyNet - (business.liveEarnedToday || 0));
+    if (remaining <= 0) return 0;
+    const amount = Math.min(remaining, Math.max(5000, Math.round(suggestedAmount / 1000) * 1000));
+    if (amount <= 0) return 0;
+    business.liveEarnedToday = (business.liveEarnedToday || 0) + amount;
+    business.liveOrdersToday = (business.liveOrdersToday || 0) + 1;
+    playerStats.money += amount;
+    dailyReport.revenue += amount;
+    totalRevenueEarned += amount;
+    return amount;
 }
 
 function settleBusinesses() {
@@ -7378,10 +7602,11 @@ function settleBusinesses() {
                 rentalId: id,
                 zone: business.zone,
                 typeId: business.type.id,
+                shopName: business.customName || '',
                 partnerNpcId: partner.npc?.id || null,
                 shopNumber: Object.keys(rentedProperties).length
             });
-            news.push(`🎊 Đã chốt mở ${business.type.name} cùng ${partner.npc.name}! Ra cửa nhà để đi khai trương.`);
+            news.push(`🎊 Đã chốt mở ${getBusinessDisplayName(business)} cùng ${partner.npc.name}! Ra cửa nhà để đi khai trương.`);
             continue;
         }
 
@@ -7445,8 +7670,12 @@ function settleBusinesses() {
             const staffMult = (business.hasStaff && business.type.id !== 'cafe') ? 1.2 : 1;
             const staffSalary = business.hasStaff ? 120000 : 0;
             const grossShare = Math.round(baseDaily * repFactor * zone.priceMultiplier * (1 - share) * spouseBonus * staffMult / 1000) * 1000;
-            const net = grossShare - staffSalary;
-            income += Math.max(0, net);
+            const net = Math.max(0, grossShare - staffSalary);
+            const alreadyEarned = (business.liveEarnedDay === playerStats.day) ? (business.liveEarnedToday || 0) : 0;
+            const remainingNet = Math.max(0, net - alreadyEarned);
+            income += remainingNet;
+            business.liveEarnedToday = 0;
+            business.liveOrdersToday = 0;
         }
     }
     if (paidRentTotal > 0) {
@@ -7753,29 +7982,39 @@ function handleBusinessClick(x, y) {
     const rental = selectedRentalModal;
     const draft = businessDraft;
     const offer = draft.offers[draft.offerIndex];
-    if (x >= 715 && x <= 850 && y >= 484 && y <= 523) {
+    if (x >= 650 && x <= 770 && y >= 492 && y <= 534) {
         closeAllModals();
         return;
     }
     if (businesses[rental.id]?.pending) return;
-    if (x >= 230 && x <= 770 && y >= 231 && y <= 272) {
+    if (x >= 230 && x <= 770 && y >= 230 && y <= 270) {
         draft.typeIndex = (draft.typeIndex + (x < 500 ? -1 : 1) + businessTypes.length) % businessTypes.length;
         draft.confirming = false;
-    } else if (x >= 230 && x <= 770 && y >= 302 && y <= 343) {
+        GameAudio?.playClick();
+    } else if (x >= 230 && x <= 770 && y >= 302 && y <= 342) {
         draft.offerIndex = (draft.offerIndex + (x < 500 ? -1 : 1) + draft.offers.length) % draft.offers.length;
         draft.confirming = false;
-    } else if (offer && x >= 590 && x <= 770 && y >= 350 && y <= 385) {
-        if(!offer.investigated){
-            if(playerStats.money<50000){showToast("Cần 50.000đ hỏi thăm và kiểm tra giấy tờ.");return;}
-            playerStats.money-=50000;
-            offer.investigated=true;
+        GameAudio?.playClick();
+    } else if (offer && x >= 230 && x <= 770 && y >= 350 && y <= 384) {
+        if (!offer.investigated) {
+            if (playerStats.money < 50000) { showToast("Cần 50.000đ hỏi thăm và kiểm tra giấy tờ."); return; }
+            playerStats.money -= 50000;
+            offer.investigated = true;
             investigatedPartners.add(offer.npc.id);
-            offer.risk=Math.max(0.01,offer.risk*0.35);offer.paperwork="Đã xác minh giấy tờ";
+            offer.risk = Math.max(0.01, offer.risk * 0.35);
+            offer.paperwork = "Đã xác minh giấy tờ";
+            GameAudio?.playClick();
             showToast(`Đã thẩm định ${offer.npc.name}. Rủi ro giảm mạnh.`);
         }
-    } else if (x >= 260 && x <= 645 && y >= 484 && y <= 523) {
-        if (draft.confirming) completeBusinessRental(rental, businessTypes[draft.typeIndex], draft.offers[draft.offerIndex]);
-        else draft.confirming = true;
+    } else if (x >= 230 && x <= 630 && y >= 492 && y <= 534) {
+        const chosenName = (shopNameInput?.value || draft.customName || '').trim().slice(0, 24);
+        draft.customName = chosenName;
+        if (draft.confirming) {
+            completeBusinessRental(rental, businessTypes[draft.typeIndex], draft.offers[draft.offerIndex], chosenName);
+        } else {
+            draft.confirming = true;
+            GameAudio?.playClick();
+        }
     }
 }
 
@@ -7785,41 +8024,83 @@ function drawBusinessDraft(rental) {
     const type = businessTypes[draft.typeIndex];
     const offer = draft.offers[draft.offerIndex];
     const quote = businessQuote(rental, type, offer);
+
+    syncShopNameField();
+    ctx.save();
     pRect(ctx, 0, 0, canvas.width, canvas.height, "rgba(20,14,10,0.75)");
-    pOutlinedRect(ctx, 150, 111, 700, 421, "#ecd3ab");
+    pOutlinedRect(ctx, 150, 76, 700, 480, "#ecd3ab");
+    pOutlinedRect(ctx, 158, 84, 684, 464, "#fff6e5");
     ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
     ctx.fillStyle = PAL.OUTLINE;
-    ctx.font = "bold 21px 'Chakra Petch', sans-serif";
-    ctx.fillText(rental.name, 500, 153, 650);
+    ctx.font = "bold 20px 'Chakra Petch', sans-serif";
+    ctx.fillText(rental.name, 500, 112, 650);
+    ctx.font = "bold 13.5px 'Chakra Petch', sans-serif";
+    ctx.fillStyle = "#5d4037";
+    ctx.fillText(`Giá thuê định kỳ (25 ngày): ${moneyLabel(rental.price)} · Danh tiếng hiện có: ${cityReputation}/100`, 500, 138, 650);
+
+    pOutlinedRect(ctx, 650, 492, 120, 42, "#f4d0a5");
+    ctx.fillStyle = PAL.OUTLINE;
     ctx.font = "bold 14px 'Chakra Petch', sans-serif";
-    ctx.fillText(`Giá thuê định kỳ (25 ngày): ${moneyLabel(rental.price)} · Danh tiếng hiện có: ${cityReputation}/100`, 500, 181);
-    pOutlinedRect(ctx, 715, 484, 120, 39, "#f4d0a5");
-    ctx.fillStyle = PAL.OUTLINE;
-    ctx.fillText("Đóng [Q]", 775, 509);
+    ctx.fillText("Đóng [Q]", 710, 513, 110);
+
     if (pending) {
-        ctx.fillText("Đã đặt cọc. Kết quả hoặc số tiền còn thiếu sẽ báo vào sáng hôm sau.", 500, 250, 640);
+        ctx.fillText("Đã đặt cọc. Kết quả hoặc số tiền còn thiếu sẽ báo vào sáng hôm sau.", 500, 290, 640);
+        ctx.restore();
         return;
     }
+
     const repPct = Math.round(getBusinessReputationFactor(type) * 100);
-    pOutlinedRect(ctx, 230, 231, 540, 41, "#fff3d6");
-    pOutlinedRect(ctx, 230, 302, 540, 41, "#fff3d6");
+    // Hàng chọn ngành nghề (phía dưới ô nhập tên cửa hàng #shopNameField)
+    pOutlinedRect(ctx, 230, 230, 540, 40, "#fff3d6");
     ctx.fillStyle = PAL.OUTLINE;
-    ctx.fillText(`◀   ${type.name} · Vốn mở ${moneyLabel(type.setup)} · Chuẩn danh tiếng ${type.idealRep}   ▶`, 500, 257, 520);
+    ctx.font = "bold 13.5px 'Chakra Petch', sans-serif";
+    ctx.fillText(`◀   ${type.name} · Vốn mở ${moneyLabel(type.setup)} · Chuẩn danh tiếng ${type.idealRep}   ▶`, 500, 250, 520);
+
     ctx.fillStyle = cityReputation < type.idealRep ? "#b85d19" : "#2e7d32";
+    ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
     ctx.fillText(
         `Công suất khách hiện tại: ${repPct}% (Lãi chuẩn ~${moneyLabel(Math.round(type.daily * getBusinessReputationFactor(type) / 1000) * 1000)}/ngày × Khu)`,
-        500, 289, 640
+        500, 286, 640
     );
+
+    // Hàng chọn đối tác hùn vốn
+    pOutlinedRect(ctx, 230, 302, 540, 40, "#fff3d6");
     ctx.fillStyle = PAL.OUTLINE;
-    ctx.fillText(`◀   ${offer ? offer.npc.name + " · Góp " + Math.round(offer.share * 100) + "%" : "Tự bỏ vốn"}   ▶  (${draft.offerIndex + 1}/${draft.offers.length})`, 500, 328, 510);
-    ctx.fillText(offer ? `${offer.paperwork} · Rủi ro mất cọc ${Math.round(offer.risk * 100)}% · Bấm để thẩm định (50.000đ)` :
-        "Kết bạn để mở thêm đề nghị hùn vốn.", 500, 365, 640);
-    ctx.fillText(`Mày trả ${moneyLabel(quote.due)} · Đối tác ${moneyLabel(quote.partnerFund)} · Gia đình ${moneyLabel(quote.familyFund)}`, 500, 399, 650);
-    ctx.fillText(offer ? `Cọc hôm nay ${moneyLabel(quote.deposit)} · Khi ký trả ${moneyLabel(quote.due - quote.deposit)}` :
-        "Thanh toán một lần để mở cửa.", 500, 427);
-    pOutlinedRect(ctx, 260, 484, 385, 39, draft.confirming ? "#f0b643" : "#aaca8c");
+    ctx.font = "bold 13.5px 'Chakra Petch', sans-serif";
+    ctx.fillText(`◀   ${offer ? offer.npc.name + " · Góp " + Math.round(offer.share * 100) + "%" : "Tự bỏ vốn"}   ▶  (${draft.offerIndex + 1}/${draft.offers.length})`, 500, 322, 510);
+
+    ctx.fillStyle = offer && !offer.investigated ? "#9a4a18" : "#5d4037";
+    ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
+    ctx.fillText(
+        offer ? `${offer.paperwork} · Rủi ro mất cọc ${Math.round(offer.risk * 100)}%${offer.investigated ? '' : ' · Bấm để thẩm định (50.000đ)'}`
+              : "Kết bạn để mở thêm đề nghị hùn vốn.",
+        500, 366, 640
+    );
+
+    // Tóm tắt chi phí
+    pOutlinedRect(ctx, 230, 392, 540, 76, "#f7e6c4");
     ctx.fillStyle = PAL.OUTLINE;
-    ctx.fillText(draft.confirming ? "Xác nhận trả " + moneyLabel(quote.deposit) : "Chọn phương án này", 450, 509);
+    ctx.font = "bold 13px 'Chakra Petch', sans-serif";
+    const previewName = (shopNameInput?.value || draft.customName || '').trim() || type.name;
+    ctx.fillText(`🏪 Tên quán: ${previewName}`, 500, 412, 520);
+    ctx.fillStyle = "#5d4037";
+    ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
+    ctx.fillText(`Bạn trả ${moneyLabel(quote.due)} · Đối tác ${moneyLabel(quote.partnerFund)} · Gia đình ${moneyLabel(quote.familyFund)}`, 500, 434, 520);
+    ctx.fillText(
+        offer ? `Cọc hôm nay ${moneyLabel(quote.deposit)} · Khi ký trả ${moneyLabel(quote.due - quote.deposit)}`
+              : "Thanh toán một lần để mở cửa ngay.",
+        500, 454, 520
+    );
+
+    pOutlinedRect(ctx, 230, 492, 400, 42, draft.confirming ? "#f0b643" : "#4f8a46");
+    ctx.fillStyle = draft.confirming ? PAL.OUTLINE : "#ffffff";
+    ctx.font = "bold 14.5px 'Chakra Petch', sans-serif";
+    ctx.fillText(
+        draft.confirming ? `✓ Xác nhận mở quán (${moneyLabel(quote.deposit)})` : "Mở cửa hàng với phương án này",
+        430, 513, 384
+    );
+    ctx.restore();
 }
 
 function clearCartCustomers() {
@@ -8046,6 +8327,7 @@ canvas.addEventListener('click', function (event) {
         }
         return;
     }
+    syncShopNameField();
     if (showYearSummaryModal) {
         showYearSummaryModal = false;
         yearTwo.showTrailer = true;
@@ -8918,7 +9200,7 @@ function buildGrandOpeningDialogues(rental, type, zoneId, partnerNpc, shopNumber
     return { partnerLines, chuTuLines };
 }
 
-function startGrandOpeningCutscene({ rental, zone, type, partnerNpc = null, shopNumber = 1, fromHome = false }) {
+function startGrandOpeningCutscene({ rental, zone, type, shopName = '', partnerNpc = null, shopNumber = 1, fromHome = false }) {
     if (!rental || !type) return;
     closeAllModals();
     resetAllMovementKeys();
@@ -8963,6 +9245,7 @@ function startGrandOpeningCutscene({ rental, zone, type, partnerNpc = null, shop
         rental,
         zone,
         type,
+        shopName: (shopName || businesses[rental.id]?.customName || '').trim(),
         partnerNpc,
         partnerCfg: partnerNpc ? buildNpcSpriteConfig(partnerNpc) : null,
         chuTuNpc,
@@ -9008,6 +9291,7 @@ function startNextPendingOpening() {
             rental,
             zone: evt.zone || 'HOME_STREET',
             type,
+            shopName: evt.shopName || businesses[rental.id]?.customName || '',
             partnerNpc,
             shopNumber: evt.shopNumber || Object.keys(rentedProperties).length,
             fromHome: true
@@ -9124,10 +9408,11 @@ function finishGrandOpeningScene(skipped = false) {
     player.isMoving = false;
     updateCamera(true);
 
+    const openedLabel = s.shopName || s.type.name;
     showToast(
         s.partnerNpc
-            ? `🎊 Khai trương ${s.type.name} cùng ${s.partnerNpc.name} tại ${s.rental.name}!`
-            : `🎊 Chúc mừng khai trương ${s.type.name} tại ${s.rental.name}!`,
+            ? `🎊 Khai trương ${openedLabel} cùng ${s.partnerNpc.name} tại ${s.rental.name}!`
+            : `🎊 Chúc mừng khai trương ${openedLabel} tại ${s.rental.name}!`,
         210
     );
 
@@ -9634,13 +9919,14 @@ function drawGrandOpeningScene() {
         ctx.textAlign = 'left';
         ctx.fillStyle = '#f0b643';
         ctx.font = "bold 17px 'Chakra Petch', sans-serif";
+        const displayShopTitle = s.shopName ? s.shopName.toUpperCase() : s.rental.name.toUpperCase();
         const topTitle = (s.phase === 'partner_arrive' || s.phase === 'partner_talk')
             ? `🏡 HẺM 54 · TIN VUI HÙN VỐN`
-            : `🎊 LỄ KHAI TRƯƠNG · ${s.rental.name.toUpperCase()}`;
+            : `🎊 LỄ KHAI TRƯƠNG · ${displayShopTitle}`;
         ctx.fillText(topTitle, 26, 36);
         ctx.fillStyle = '#e7d7bf';
         ctx.font = "13px 'Chakra Petch', sans-serif";
-        ctx.fillText(`${s.type.name} · ${GAME_CONFIG.ZONES[s.zone]?.name || ''}`, 26, 56);
+        ctx.fillText(`${s.type.name} · ${s.rental.name} · ${GAME_CONFIG.ZONES[s.zone]?.name || ''}`, 26, 56);
 
         // Nút Bỏ qua góc trên phải (đồng bộ tọa độ với intro.mp4)
         pOutlinedRect(ctx, 785, 18, 195, 42, '#ecd3ab');
@@ -9659,15 +9945,17 @@ function drawGrandOpeningScene() {
             speaker = `${s.partnerNpc?.name || 'Đối tác'} · Đối tác hùn vốn`;
             lineText = s.partnerLines[s.lineIndex] || '';
         } else if (s.phase === 'ceremony_intro') {
+            const openedName = s.shopName || s.type.name;
             speaker = 'LỄ CẮT BĂNG KHÁNH THÀNH';
             lineText = s.partnerNpc
-                ? `${playerConfig.name} và ${s.partnerNpc.name} chuẩn bị cùng nhau cắt băng khai trương ${s.type.name}!`
-                : `${playerConfig.name} chuẩn bị cắt băng khánh thành ${s.type.name} tại ${s.rental.name}!`;
+                ? `${playerConfig.name} và ${s.partnerNpc.name} chuẩn bị cùng nhau cắt băng khai trương ${openedName}!`
+                : `${playerConfig.name} chuẩn bị cắt băng khánh thành ${openedName} tại ${s.rental.name}!`;
         } else if (s.phase === 'ribbon_cut') {
+            const openedName = s.shopName || s.type.name;
             speaker = '🎉 KHAI TRƯƠNG HỒNG PHÁT!';
             lineText = s.shopNumber <= 1
-                ? 'Cửa hàng đầu tiên chính thức khai trương! Bà con xung quanh vỗ tay chúc mừng rộn ràng!'
-                : `Chi nhánh thứ ${s.shopNumber} (${s.type.name}) chính thức khai trương trong tiếng vỗ tay của bà con!`;
+                ? `${s.shopName ? `"${s.shopName}" — cửa` : 'Cửa'} hàng đầu tiên chính thức khai trương! Bà con xung quanh vỗ tay chúc mừng rộn ràng!`
+                : `Chi nhánh thứ ${s.shopNumber} (${openedName}) chính thức khai trương trong tiếng vỗ tay của bà con!`;
         } else if (s.phase === 'chu_tu_walk') {
             speaker = 'Chú Tư Thành · Trưởng khu phố';
             lineText = 'Chú Tư Thành đang bước tới chúc mừng cửa hàng mới...';
@@ -11833,10 +12121,13 @@ function drawRentalBadgesInWorld(skipRentalId = null) {
             ctx.fillStyle = overdue ? "#ffffff" : "#143821";
             ctx.font = "bold 12px 'Chakra Petch', sans-serif";
             ctx.textAlign = "center";
+            const bizLabel = (biz?.customName && biz.customName.trim())
+                ? biz.customName.trim().toUpperCase()
+                : ((biz?.type.name || "Quán cà phê").toUpperCase() + " · " + playerConfig.name);
             ctx.fillText(
                 overdue
-                    ? `⚠️ NỢ THUÊ · ${(biz?.type.name || "Quán").toUpperCase()}`
-                    : (biz?.type.name || "Quán cà phê").toUpperCase() + " · " + playerConfig.name,
+                    ? `⚠️ NỢ THUÊ · ${(biz?.customName || biz?.type.name || "Quán").toUpperCase()}`
+                    : bizLabel,
                 r.doorX, badgeY + 18, badgeW + 12
             );
         } else {
@@ -12736,7 +13027,8 @@ function drawPCModal() {
                 ctx.fillStyle = b.rentOverdue ? "#922b21" : PAL.OUTLINE;
                 ctx.font = "bold 12px 'Chakra Petch', sans-serif";
                 const status = b.pending ? "⏳ Chờ ký" : b.rentOverdue ? `⚠️ Nợ ${moneyLabel(b.overdueAmount)}` : (b.hasStaff ? "👨‍🍳 Có NV" : "🟢 Đang mở");
-                ctx.fillText(`${b.type.name} · ${b.rental.name} (${zName})`, 196, ry + 20, 340);
+                const bizTitle = b.customName ? `${b.customName} (${b.type.name})` : `${b.type.name} · ${b.rental.name}`;
+                ctx.fillText(`${bizTitle} (${zName})`, 196, ry + 20, 340);
                 ctx.textAlign = "right";
                 ctx.fillText(`Thuê: ${moneyLabel(rentDue)} · ${status}`, 804, ry + 20, 260);
             });
@@ -14249,6 +14541,7 @@ function gameLoop(now = performance.now()) {
         return;
     }
 
+    syncShopNameField();
     if (showYearSummaryModal) {
         if (playerFormFields) playerFormFields.style.display = 'none';
         drawYearSummaryModal();
@@ -14358,6 +14651,7 @@ function exportSaveData() {
     for (const [id, b] of Object.entries(businesses)) {
         bizOut[id] = {
             typeId: b.type?.id || 'cafe',
+            customName: b.customName || '',
             partnerNpcId: b.partner?.npc?.id || null,
             partnerShare: b.partner?.share || 0,
             partnerRisk: b.partner?.risk ?? 0.01,
@@ -14523,6 +14817,7 @@ function applySaveData(data) {
                 businesses[id] = {
                     rental,
                     type,
+                    customName: typeof b.customName === 'string' ? b.customName.trim().slice(0, 24) : '',
                     partner: partnerNpc ? {
                         npc: partnerNpc,
                         share: b.partnerShare || 0.28,

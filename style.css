@@ -154,6 +154,52 @@ canvas {
     -webkit-user-select: text;
 }
 
+#shopNameField {
+    position: absolute;
+    top: 23.2%;
+    left: 23%;
+    width: 54%;
+    display: flex;
+    flex-direction: column;
+    gap: calc(4px * var(--game-scale));
+    z-index: 12;
+}
+
+#shopNameField[hidden] {
+    display: none;
+}
+
+#shopNameField label {
+    color: #5c382c;
+    font-family: 'Chakra Petch', monospace;
+    font-weight: 700;
+    font-size: max(11px, calc(12.5px * var(--game-scale)));
+    line-height: 1.15;
+    text-align: center;
+}
+
+#shopNameInput {
+    width: 100%;
+    height: max(28px, calc(36px * var(--game-scale)));
+    padding: calc(4px * var(--game-scale)) calc(10px * var(--game-scale));
+    font-family: 'Chakra Petch', monospace;
+    font-weight: 700;
+    font-size: max(13px, calc(15px * var(--game-scale)));
+    text-align: center;
+    border: 2px solid #52372f;
+    box-shadow: 3px 3px 0 #34262a, inset 0 2px 0 rgba(255, 255, 255, 0.52);
+    background-color: #fff9ea;
+    color: #3d2a2b;
+    outline: none;
+    user-select: text;
+    -webkit-user-select: text;
+}
+
+#shopNameInput:focus {
+    background-color: #ffffff;
+    border-color: #c84b31;
+}
+
 #authModal {
     position: fixed;
     inset: 0;

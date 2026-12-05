@@ -1425,6 +1425,288 @@
         }
     }
 
+    // =========================================================================
+    // HỆ THỐNG KHÁCH RA VÀO THỰC TẾ TRONG QUÁN CỦA NGƯỜI CHƠI (ĐỒNG BỘ DOANH THU)
+    // =========================================================================
+    const SHOP_CUSTOMER_PROFILES = [
+        { name: 'Anh Minh', genderIndex: 0, look: [1.0, 1.0, 'short', '#241b18', 0, 'none', 'plain', '#3d7ea6', '#285775'], shirt: '#3d7ea6', shadow: '#285775', shorts: '#2e343b', accessory: 'none' },
+        { name: 'Chị Hương', genderIndex: 1, look: [0.95, 1.0, 'long', '#332018', 0, 'none', 'plain', '#d97b66', '#9e503f'], shirt: '#d97b66', shadow: '#9e503f', shorts: '#3c2f34', accessory: 'none' },
+        { name: 'Bạn Khánh', genderIndex: 0, look: [0.98, 1.0, 'spiky', '#1f1918', 0, 'none', 'plain', '#5c946e', '#3c6b4b'], shirt: '#5c946e', shadow: '#3c6b4b', shorts: '#2b3036', accessory: 'cap' },
+        { name: 'Chị Thảo', genderIndex: 1, look: [0.94, 1.0, 'bun', '#2c1e18', 0, 'none', 'plain', '#e3b23c', '#a87d1e'], shirt: '#e3b23c', shadow: '#a87d1e', shorts: '#3a3532', accessory: 'none' },
+        { name: 'Chú Hùng', genderIndex: 0, look: [1.02, 1.0, 'short', '#4e4642', 0, 'none', 'plain', '#8d6e63', '#5d4037'], shirt: '#8d6e63', shadow: '#5d4037', shorts: '#2f2c2a', accessory: 'none' },
+        { name: 'Bạn Linh', genderIndex: 1, look: [0.93, 1.0, 'bob', '#261a16', 0, 'none', 'plain', '#9b72aa', '#6a4878'], shirt: '#9b72aa', shadow: '#6a4878', shorts: '#2d2b36', accessory: 'none' },
+        { name: 'Anh Tuấn', genderIndex: 0, look: [1.0, 1.0, 'part', '#1c1817', 0, 'none', 'plain', '#c85a32', '#8e3b1e'], shirt: '#c85a32', shadow: '#8e3b1e', shorts: '#262b30', accessory: 'none' },
+        { name: 'Cô Mai', genderIndex: 1, look: [0.95, 1.0, 'bun', '#3b2d28', 0, 'none', 'plain', '#4f9d9d', '#326d6d'], shirt: '#4f9d9d', shadow: '#326d6d', shorts: '#2f3538', accessory: 'none' }
+    ];
+
+    const SHOP_ORDER_ICONS = {
+        cafe: '☕',
+        bakery: '🥐',
+        florist: '💐',
+        restaurant: '🍜',
+        fashion: '👗',
+        lounge: '🍸',
+        coworking: '💻'
+    };
+
+    const SHOP_ENJOY_EMOTES = {
+        cafe: ['☕', '😋', '✨'],
+        bakery: ['🥐', '😋', '💛'],
+        florist: ['💐', '🌸', '✨'],
+        restaurant: ['🍜', '😋', '🔥'],
+        fashion: ['👗', '✨', '🛍️'],
+        lounge: ['🍸', '🎶', '✨'],
+        coworking: ['💻', '☕', '💡']
+    };
+
+    const liveShopState = {
+        rentalId: null,
+        customers: [],
+        popups: [],
+        spawnTimer: 90,
+        nextId: 1
+    };
+
+    function getPlayerShopSeats(hasSeating) {
+        const seats = [
+            { id: 'L1T', x: 184, y: 392, dir: 'down', aisleX: 340 },
+            { id: 'L1B', x: 184, y: 522, dir: 'up', aisleX: 340 },
+            { id: 'R1T', x: 1146, y: 392, dir: 'down', aisleX: 1000 },
+            { id: 'R1B', x: 1146, y: 522, dir: 'up', aisleX: 1000 }
+        ];
+        if (hasSeating) {
+            seats.push(
+                { id: 'L2T', x: 184, y: 588, dir: 'down', aisleX: 340 },
+                { id: 'L2B', x: 184, y: 718, dir: 'up', aisleX: 340 },
+                { id: 'R2T', x: 1146, y: 588, dir: 'down', aisleX: 1000 },
+                { id: 'R2B', x: 1146, y: 718, dir: 'up', aisleX: 1000 }
+            );
+        }
+        return seats;
+    }
+
+    function getShopTrafficConfig(biz) {
+        if (!biz || biz.pending || biz.rentOverdue) {
+            return { open: false, maxCount: 0, spawnInterval: 999, dailyNet: 0, orderAvg: 0 };
+        }
+        const isLounge = biz.type?.id === 'lounge';
+        const isOpenHours = isLounge ? (playerStats.hour >= 14 || playerStats.hour < 2) : (playerStats.hour >= 5 && playerStats.hour < 22);
+        if (!isOpenHours) {
+            return { open: false, maxCount: 0, spawnInterval: 999, dailyNet: 0, orderAvg: 0 };
+        }
+        const dailyNet = typeof getBusinessEstimatedDailyNet === 'function' ? getBusinessEstimatedDailyNet(biz) : 0;
+        const hasSeating = Boolean(biz.upgrades?.seating);
+        const hasAwning = Boolean(biz.upgrades?.awning);
+        const repBonus = customerReputation >= 65 ? 1 : 0;
+        const revTier = Math.min(3, Math.floor(dailyNet / 260000));
+        const baseMax = (dailyNet > 0 || biz.hasStaff) ? 3 : 2;
+        const maxCount = Math.min(hasSeating ? 7 : 5, baseMax + revTier + (hasSeating ? 1 : 0) + (hasAwning ? 1 : 0) + repBonus);
+        const spawnInterval = Math.max(110, 290 - revTier * 40 - (hasAwning ? 25 : 0) - (biz.hasStaff ? 20 : 0));
+        const ordersPerDay = Math.max(7, Math.min(16, 7 + Math.floor(dailyNet / 160000)));
+        const orderAvg = dailyNet > 0 ? Math.max(15000, Math.round((dailyNet / ordersPerDay) / 1000) * 1000) : 0;
+        return { open: true, maxCount, spawnInterval, dailyNet, orderAvg };
+    }
+
+    function pickFreeCounterX() {
+        const slots = [496, 566, 636, 706, 776, 842];
+        const used = new Set(liveShopState.customers
+            .filter((c) => c.state === 'entering' || c.state === 'ordering')
+            .map((c) => c.counterSlot));
+        const free = slots.filter((sx) => !used.has(sx));
+        return free.length ? free[Math.floor(Math.random() * free.length)] : slots[Math.floor(Math.random() * slots.length)];
+    }
+
+    function pickFreeSeat(hasSeating) {
+        const seats = getPlayerShopSeats(hasSeating);
+        const taken = new Set(liveShopState.customers.map((c) => c.seatId).filter(Boolean));
+        const free = seats.filter((s) => !taken.has(s.id));
+        return free.length ? free[Math.floor(Math.random() * free.length)] : null;
+    }
+
+    function spawnLiveShopCustomer(biz, prePlaced = false) {
+        const profile = SHOP_CUSTOMER_PROFILES[Math.floor(Math.random() * SHOP_CUSTOMER_PROFILES.length)];
+        const hasSeating = Boolean(biz?.upgrades?.seating);
+        const counterSlot = pickFreeCounterX();
+        const typeId = biz?.type?.id || 'cafe';
+        const icon = SHOP_ORDER_ICONS[typeId] || '☕';
+        const emotes = SHOP_ENJOY_EMOTES[typeId] || ['☕', '✨'];
+
+        const cust = {
+            id: liveShopState.nextId++,
+            profile,
+            x: 660 + Math.round((Math.random() - 0.5) * 60),
+            y: 836,
+            dir: 'up',
+            animFrame: 0,
+            animTick: 0,
+            speed: 1.55 + Math.random() * 0.45,
+            state: 'entering',
+            waypoints: [{ x: counterSlot, y: 334 }],
+            counterSlot,
+            seatId: null,
+            seatDir: 'down',
+            timer: 0,
+            icon,
+            emote: emotes[Math.floor(Math.random() * emotes.length)],
+            paid: false
+        };
+
+        if (prePlaced) {
+            const seat = pickFreeSeat(hasSeating);
+            if (seat && Math.random() < 0.68) {
+                cust.x = seat.x;
+                cust.y = seat.y;
+                cust.dir = seat.dir;
+                cust.seatId = seat.id;
+                cust.seatDir = seat.dir;
+                cust.state = 'seated';
+                cust.waypoints = [];
+                cust.timer = 220 + Math.random() * 340;
+                cust.paid = true;
+            } else {
+                cust.x = counterSlot;
+                cust.y = 334;
+                cust.dir = 'up';
+                cust.state = 'ordering';
+                cust.waypoints = [];
+                cust.timer = 70 + Math.random() * 90;
+            }
+        }
+        liveShopState.customers.push(cust);
+    }
+
+    function initLiveShopCustomers(shop) {
+        const biz = businesses[shop.rental.id];
+        liveShopState.rentalId = shop.rental.id;
+        liveShopState.customers = [];
+        liveShopState.popups = [];
+        liveShopState.spawnTimer = 95;
+        const cfg = getShopTrafficConfig(biz);
+        if (!cfg.open) return;
+        const initialCount = Math.max(1, Math.min(cfg.maxCount - 1, Math.ceil(cfg.maxCount * 0.6)));
+        for (let i = 0; i < initialCount; i++) {
+            spawnLiveShopCustomer(biz, true);
+        }
+    }
+
+    function moveCustomerAlongWaypoints(c, step) {
+        if (!c.waypoints.length) return true;
+        const target = c.waypoints[0];
+        const dx = target.x - c.x;
+        const dy = target.y - c.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= step) {
+            c.x = target.x;
+            c.y = target.y;
+            c.waypoints.shift();
+            return c.waypoints.length === 0;
+        }
+        c.x += (dx / dist) * step;
+        c.y += (dy / dist) * step;
+        if (Math.abs(dx) > Math.abs(dy)) c.dir = dx > 0 ? 'right' : 'left';
+        else c.dir = dy > 0 ? 'down' : 'up';
+        c.animTick += dt;
+        if (c.animTick >= 10) {
+            c.animTick = 0;
+            c.animFrame = (c.animFrame + 1) % 4;
+        }
+        return false;
+    }
+
+    function updateLiveShopCustomers(shop) {
+        const biz = businesses[shop.rental.id];
+        if (liveShopState.rentalId !== shop.rental.id) {
+            initLiveShopCustomers(shop);
+        }
+        // Cập nhật hiệu ứng tiền bay lên
+        for (let i = liveShopState.popups.length - 1; i >= 0; i--) {
+            const p = liveShopState.popups[i];
+            p.y -= 0.55 * dt;
+            p.life -= dt;
+            if (p.life <= 0) liveShopState.popups.splice(i, 1);
+        }
+
+        if (isAnyModalOpen()) return;
+        const cfg = getShopTrafficConfig(biz);
+        const hasSeating = Boolean(biz?.upgrades?.seating);
+
+        if (cfg.open && liveShopState.customers.length < cfg.maxCount) {
+            liveShopState.spawnTimer -= dt;
+            if (liveShopState.spawnTimer <= 0) {
+                spawnLiveShopCustomer(biz, false);
+                liveShopState.spawnTimer = cfg.spawnInterval * (0.75 + Math.random() * 0.5);
+            }
+        }
+
+        for (let i = liveShopState.customers.length - 1; i >= 0; i--) {
+            const c = liveShopState.customers[i];
+            const step = c.speed * dt;
+
+            if (c.state === 'entering') {
+                if (moveCustomerAlongWaypoints(c, step)) {
+                    c.dir = 'up';
+                    c.state = 'ordering';
+                    c.timer = 90 + Math.random() * 80;
+                }
+            } else if (c.state === 'ordering') {
+                c.dir = 'up';
+                c.timer -= dt;
+                if (c.timer <= 0) {
+                    // Thanh toán thực tế đồng bộ với doanh thu ngày của quán
+                    if (!c.paid && cfg.orderAvg > 0 && typeof recordBusinessLiveOrder === 'function') {
+                        const jitter = 0.8 + Math.random() * 0.4;
+                        const paid = recordBusinessLiveOrder(biz, cfg.orderAvg * jitter);
+                        if (paid > 0) {
+                            c.paid = true;
+                            liveShopState.popups.push({
+                                x: c.x + 18,
+                                y: c.y - 26,
+                                text: `+${moneyLabel(paid)}`,
+                                life: 95,
+                                maxLife: 95
+                            });
+                            GameAudio?.playCoin?.();
+                        }
+                    }
+                    const seat = cfg.open ? pickFreeSeat(hasSeating) : null;
+                    if (seat) {
+                        c.seatId = seat.id;
+                        c.seatDir = seat.dir;
+                        c.state = 'to_seat';
+                        c.waypoints = [
+                            { x: seat.aisleX, y: Math.max(350, Math.min(735, seat.y)) },
+                            { x: seat.x, y: seat.y }
+                        ];
+                    } else {
+                        c.state = 'leaving';
+                        c.waypoints = [{ x: 668 + Math.round((Math.random() - 0.5) * 44), y: 856 }];
+                    }
+                }
+            } else if (c.state === 'to_seat') {
+                if (moveCustomerAlongWaypoints(c, step)) {
+                    c.dir = c.seatDir;
+                    c.state = 'seated';
+                    c.timer = 320 + Math.random() * 340;
+                }
+            } else if (c.state === 'seated') {
+                c.dir = c.seatDir;
+                c.timer -= dt;
+                if (c.timer <= 0 || !cfg.open) {
+                    const seat = getPlayerShopSeats(hasSeating).find((s) => s.id === c.seatId);
+                    c.seatId = null;
+                    c.state = 'leaving';
+                    c.waypoints = seat
+                        ? [{ x: seat.aisleX, y: seat.y }, { x: 668, y: 856 }]
+                        : [{ x: 668, y: 856 }];
+                }
+            } else if (c.state === 'leaving') {
+                if (moveCustomerAlongWaypoints(c, step)) {
+                    liveShopState.customers.splice(i, 1);
+                }
+            }
+        }
+    }
+
     GI.registerShop({
         id: 'PLAYER_RENTED_SHOP',
         match: (shop) => Boolean(shop && shop.rental),
@@ -1469,10 +1751,14 @@
             return cols;
         },
         onEnter(shop) {
+            initLiveShopCustomers(shop);
             const biz = businesses[shop.rental.id];
             if (biz?.hasStaff) {
                 GI.setShopBubble('Chào sếp ghé kiểm tra quán! Hôm nay khách vô đều tay lắm ạ!', 680, 180, 230);
             }
+        },
+        update(shop) {
+            updateLiveShopCustomers(shop);
         },
         drawBase(c, shop) {
             const biz = businesses[shop.rental.id];
@@ -1501,15 +1787,18 @@
             c.textAlign = 'center';
             c.font = "bold 17px 'Chakra Petch', sans-serif";
             c.fillStyle = '#ffe099';
-            c.fillText(`${bType.name.toUpperCase()} · ${shop.name}`, 680, 42, 442);
+            const shopTitle = (biz?.customName && biz.customName.trim())
+                ? `${biz.customName.trim().toUpperCase()} · ${bType.name}`
+                : `${bType.name.toUpperCase()} · ${shop.name}`;
+            c.fillText(shopTitle, 680, 42, 442);
             c.font = "bold 11.5px 'Chakra Petch', sans-serif";
             c.fillStyle = biz?.rentOverdue ? '#fadbd8' : '#e8d5b7';
-            c.fillText(
-                biz?.rentOverdue
-                    ? '⚠️ ĐANG NỢ TIỀN THUÊ MẶT BẰNG — Nhấn [K] để thanh toán & mở lại!'
-                    : `Chủ quán: ${playerConfig.name} · Uy tín: ${customerReputation}/100 · [K] Quản lý`,
-                680, 61, 442
-            );
+            const liveCount = liveShopState.rentalId === shop.rental.id ? liveShopState.customers.length : 0;
+            const liveEarned = (biz && biz.liveEarnedDay === playerStats.day) ? (biz.liveEarnedToday || 0) : 0;
+            const liveSummary = biz?.rentOverdue
+                ? '⚠️ ĐANG NỢ TIỀN THUÊ MẶT BẰNG — Nhấn [K] để thanh toán & mở lại!'
+                : `👥 Khách: ${liveCount} · 💰 Thu tại quán: ${moneyLabel(liveEarned)} · Uy tín: ${customerReputation}/100 · [K] Quản lý`;
+            c.fillText(liveSummary, 680, 61, 446);
             c.restore();
 
             D.drawWoodPlankFloor(c, 16, 112, 1328, 772, '#cfa67b', '#c49b70', 'rgba(72,44,26,0.16)');
@@ -1594,6 +1883,46 @@
                 items.push({ sortY: 228, draw: (c) => drawTerracottaPlant(c, 370, 210, 1.35) });
                 items.push({ sortY: 228, draw: (c) => drawTerracottaPlant(c, 990, 210, 1.35) });
             }
+
+            // Vẽ khách ra vào thực tế trong quán (Y-sorted cùng bàn ghế và người chơi)
+            if (liveShopState.rentalId === shop.rental.id) {
+                liveShopState.customers.forEach((cust) => {
+                    const isMoving = cust.state === 'entering' || cust.state === 'to_seat' || cust.state === 'leaving';
+                    const isSeated = cust.state === 'seated';
+                    items.push({
+                        sortY: cust.y + 38,
+                        draw: (c) => {
+                            const p = cust.profile;
+                            drawBitmapCharacter(cust.x, cust.y, {
+                                genderIndex: p.genderIndex,
+                                look: p.look,
+                                outfitIndex: 0,
+                                outfits: [{ color: p.shirt, shadow: p.shadow, shorts: p.shorts }],
+                                accessoryIndex: 0,
+                                accessories: [{ type: p.accessory || 'none' }]
+                            }, cust.dir, cust.animFrame, isMoving, 1.42, isSeated);
+
+                            // Bong bóng gọi món khi đứng quầy hoặc biểu cảm khi ngồi thưởng thức
+                            if (cust.state === 'ordering') {
+                                const bob = Math.sin(tickCount * 0.14 + cust.id) * 2;
+                                pOutlinedRect(c, Math.round(cust.x + 2), Math.round(cust.y - 30 + bob), 30, 22, '#fff6e5');
+                                c.save();
+                                c.textAlign = 'center';
+                                c.font = "bold 13px 'Chakra Petch', sans-serif";
+                                c.fillStyle = PAL.OUTLINE;
+                                c.fillText(cust.icon, Math.round(cust.x + 17), Math.round(cust.y - 14 + bob));
+                                c.restore();
+                            } else if (cust.state === 'seated' && Math.sin(tickCount * 0.04 + cust.id * 2.1) > 0.35) {
+                                c.save();
+                                c.textAlign = 'center';
+                                c.font = "13px 'Chakra Petch', sans-serif";
+                                c.fillText(cust.emote, Math.round(cust.x + 18), Math.round(cust.y - 12));
+                                c.restore();
+                            }
+                        }
+                    });
+                });
+            }
             return items;
         },
         drawLighting(c, shop) {
@@ -1604,6 +1933,20 @@
             if (businesses[shop.rental.id]?.upgrades?.seating) {
                 D.drawWarmLampPool(c, 200, 540, 145, 130);
                 D.drawWarmLampPool(c, 1160, 540, 145, 130);
+            }
+            // Hiệu ứng số tiền doanh thu bay lên khi khách thanh toán tại quầy
+            if (liveShopState.rentalId === shop.rental.id && liveShopState.popups.length) {
+                c.save();
+                c.textAlign = 'center';
+                c.font = "bold 14px 'Chakra Petch', sans-serif";
+                liveShopState.popups.forEach((p) => {
+                    c.globalAlpha = Math.max(0, Math.min(1, p.life / (p.maxLife * 0.35)));
+                    c.fillStyle = '#1b3d1e';
+                    c.fillText(p.text, Math.round(p.x) + 1, Math.round(p.y) + 1);
+                    c.fillStyle = '#5ef27c';
+                    c.fillText(p.text, Math.round(p.x), Math.round(p.y));
+                });
+                c.restore();
             }
         },
         getInteractables(shop) {

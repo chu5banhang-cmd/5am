@@ -3490,6 +3490,7 @@
         }
 
         if (indoorShop && indoorShop.rental) updateShopCustomers();
+        if (typeof scene.update === 'function') scene.update(shop);
         if (activeShopGreet.timer > 0) activeShopGreet.timer = Math.max(0, activeShopGreet.timer - dt);
         if (playerDanceTimer > 0) {
             if (player.isMoving || isAnyModalOpen()) playerDanceTimer = 0;
@@ -3678,16 +3679,19 @@
             ctx.textAlign = 'center';
             ctx.font = "bold 12.5px 'Chakra Petch', sans-serif";
             ctx.fillStyle = PAL.OUTLINE;
-            ctx.fillText('⚙️ Quản lý [K]', canvas.width - 244, canvas.height - 24);
+            ctx.fillText('⚙️ Quản lý [K]', canvas.width - 244, canvas.height - 24, 146);
         }
         pOutlinedRect(ctx, canvas.width - 156, canvas.height - 46, 142, 34, '#6e432c');
         ctx.textAlign = 'center';
         ctx.font = "bold 13px 'Chakra Petch', sans-serif";
         ctx.fillStyle = '#fff6e5';
-        ctx.fillText('🚪 Ra ngoài [Q]', canvas.width - 85, canvas.height - 24);
+        ctx.fillText('🚪 Ra ngoài [Q]', canvas.width - 85, canvas.height - 24, 132);
 
         drawInteractionBanner();
-        drawMinimalHUD(shop.name);
+        const hudShopName = (shop.rental && businesses[shop.rental.id]?.customName)
+            ? businesses[shop.rental.id].customName
+            : shop.name;
+        drawMinimalHUD(hudShopName);
         drawGuideCompassAndBeacon();
         if (showShopMenu) drawShopMenu();
         if (showManagementModal) drawManagementModal();
