@@ -645,7 +645,30 @@
                 { sortY: 512, draw: (c) => drawRooftopTable(c, 146, 444) },
                 { sortY: 694, draw: (c) => drawRooftopTable(c, 146, 626) },
                 { sortY: 512, draw: (c) => drawRooftopTable(c, 1012, 444) },
-                { sortY: 694, draw: (c) => drawRooftopTable(c, 1012, 626) }
+                { sortY: 694, draw: (c) => drawRooftopTable(c, 1012, 626) },
+                {
+                    sortY: 224,
+                    draw: (c) => {
+                        // Bảng Phi Tiêu Quán Bia trên tường bên phải quầy
+                        pOutlinedRect(c, 962, 138, 76, 86, '#3e2723');
+                        c.beginPath();
+                        c.arc(1000, 180, 28, 0, Math.PI * 2);
+                        c.fillStyle = '#1e2229';
+                        c.fill();
+                        c.beginPath();
+                        c.arc(1000, 180, 20, 0, Math.PI * 2);
+                        c.fillStyle = '#f4e8c8';
+                        c.fill();
+                        c.beginPath();
+                        c.arc(1000, 180, 12, 0, Math.PI * 2);
+                        c.fillStyle = '#27ae60';
+                        c.fill();
+                        c.beginPath();
+                        c.arc(1000, 180, 5, 0, Math.PI * 2);
+                        c.fillStyle = '#e74c3c';
+                        c.fill();
+                    }
+                }
             ];
         },
         drawLighting(c) {
@@ -661,6 +684,13 @@
                     hintX: 660, hintY: 152, hint: '🍺 Quầy bia [E]',
                     label: '🍺 Quầy Bia Sân Thượng · Nhấn [E] gọi Đậu phộng rang (+20⚡)',
                     action: () => useShopCounter()
+                },
+                {
+                    id: 'rooftop_darts', type: 'SHOP_PROP', x: 1000, y: 274, radius: 108,
+                    clickRect: { x: 954, y: 132, w: 92, h: 118 },
+                    hintX: 1000, hintY: 122, hint: '🎯 Phi tiêu [E]',
+                    label: '🎯 Bảng Phi Tiêu Sân Thượng (Đấu 5 Lượt vs Anh Hưng / Đức Anh / Kỳ Duyên) · Nhấn [E]!',
+                    action: () => window.GameMinigames?.startDartsGame?.()
                 }
             ];
         }
@@ -1387,7 +1417,7 @@
                     id: 'bike_race_board', type: 'SHOP_PROP', x: 848, y: 306, radius: 95,
                     clickRect: { x: 798, y: 210, w: 104, h: 96 },
                     hintX: 848, hintY: 192, hint: '🏁 Đua xe đạp [E]',
-                    label: '🏁 Giải Đua Xe Đạp Ven Biển 500m (Thưởng 250k & Buff Tốc Độ) · Nhấn [E] thi đấu!',
+                    label: '🏁 Giải Đua Xe Đạp 5AM · 4 Bản Đồ & 3 Đối Thủ AI (Thưởng tới 420k & Buff Tốc Độ) · Nhấn [E] thi đấu!',
                     action: () => window.GameMinigames?.startBikeRace()
                 }
             ];
@@ -1868,6 +1898,23 @@
             items.push({ sortY: 500, draw: (c) => drawPlayerCafeTable(c, 138, 438, hasSeating) });
             items.push({ sortY: 500, draw: (c) => drawPlayerCafeTable(c, 1100, 438, hasSeating) });
 
+            // Góc Lò Rang Cà Phê Thủ Công bên phải quầy (chơi thi rang đối kháng)
+            if (isCafe) {
+                items.push({
+                    sortY: 298,
+                    draw: (c) => {
+                        pOutlinedRect(c, 1002, 232, 96, 66, '#4a2c18');
+                        pRect(c, 1008, 238, 84, 14, '#d9b98c');
+                        // Trống rang đồng & phễu nạp hạt
+                        pOutlinedRect(c, 1020, 210, 60, 32, '#8b3a2b');
+                        pRect(c, 1026, 216, 48, 12, '#d4ac0d');
+                        pOutlinedRect(c, 1040, 196, 20, 16, '#5d4037');
+                        pRect(c, 1030, 260, 40, 16, '#e67e22'); // ánh lửa rang
+                        pRect(c, 1036, 264, 28, 8, '#f9e79f');
+                    }
+                });
+            }
+
             // Nâng cấp Bàn Ghế (seating) -> mở thêm 2 bàn sofa + 2 kệ sách/decor ấm cúng!
             if (hasSeating) {
                 items.push({ sortY: 696, draw: (c) => drawPlayerCafeTable(c, 138, 634, true) });
@@ -1952,7 +1999,7 @@
         getInteractables(shop) {
             const biz = businesses[shop.rental.id];
             const isCafe = !biz || biz.type.id === 'cafe';
-            return [
+            const list = [
                 {
                     id: 'rental_counter', type: 'SHOP_COUNTER', x: 680, y: 316, radius: 135,
                     clickRect: { x: 432, y: 170, w: 496, h: 145 },
@@ -1963,6 +2010,16 @@
                     action: () => useShopCounter()
                 }
             ];
+            if (isCafe) {
+                list.push({
+                    id: 'rental_roaster', type: 'SHOP_PROP', x: 1050, y: 306, radius: 112,
+                    clickRect: { x: 988, y: 204, w: 124, h: 108 },
+                    hintX: 1050, hintY: 188, hint: '🔥 Rang hạt [E]',
+                    label: '🔥 Lò Rang Cà Phê Thủ Công (Thi Rang Đối Kháng vs Nghệ Nhân AI · Nhận Hạt & Tiền) · Nhấn [E]!',
+                    action: () => window.GameMinigames?.startRoastGame?.()
+                });
+            }
+            return list;
         }
     });
 })();

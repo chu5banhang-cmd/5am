@@ -7284,6 +7284,8 @@ function triggerInteractable(inter) {
         window.GameMinigames?.startFishing(inter.data);
     } else if (inter.type === 'BIKE_RACE') {
         window.GameMinigames?.startBikeRace();
+    } else if (inter.type === 'CARO_GAME' || inter.type === 'ROAST_GAME' || inter.type === 'BOAT_RACE' || inter.type === 'DARTS_GAME') {
+        window.GameMinigames?.launchExtraByType?.(inter.type);
     } else if (inter.type === 'NPC') {
         openNPCDialogue(inter.data);
     }
@@ -11169,7 +11171,10 @@ canvas.addEventListener('pointerdown', (event) => {
     if (window.GameAudio) GameAudio.unlock();
     const { x, y } = getCanvasPointerPos(event);
     if (window.GameMinigames?.isOpen()) {
-        if (window.GameMinigames.handlePointerDown(x, y)) return;
+        if (window.GameMinigames.handlePointerDown(x, y, event.pointerId)) {
+            event.preventDefault();
+            return;
+        }
     }
     if (window.GameFestivals?.isOpen()) {
         if (window.GameFestivals.handlePointerDown(x, y)) return;
@@ -11185,6 +11190,10 @@ canvas.addEventListener('pointerdown', (event) => {
 });
 
 window.addEventListener('pointermove', (event) => {
+    if (window.GameMinigames?.isOpen()) {
+        const { x, y } = getCanvasPointerPos(event);
+        window.GameMinigames.handlePointerMove?.(x, y, event.pointerId);
+    }
     if (window.GameFestivals?.isOpen()) {
         const { x, y } = getCanvasPointerPos(event);
         window.GameFestivals.handlePointerMove(x, y);
@@ -11196,12 +11205,16 @@ window.addEventListener('pointermove', (event) => {
     else if (activeSettingsSlider === 'sfx') setSfxVolume(ratio);
 });
 
-window.addEventListener('pointerup', () => {
-    window.GameMinigames?.handlePointerUp();
-    window.GameFestivals?.handlePointerUp();
+const releaseActivePointer = (event) => {
+    const pid = event ? event.pointerId : null;
+    window.GameMinigames?.handlePointerUp?.(pid);
+    window.GameFestivals?.handlePointerUp?.();
     if (activeSettingsSlider === 'sfx') previewSettingSound();
     activeSettingsSlider = null;
-});
+};
+window.addEventListener('pointerup', releaseActivePointer);
+window.addEventListener('pointercancel', releaseActivePointer);
+window.addEventListener('blur', () => releaseActivePointer(null));
 
 function drawSettingsModal() {
     pRect(ctx, 0, 0, canvas.width, canvas.height, 'rgba(16, 15, 23, 0.78)');
@@ -15416,6 +15429,10 @@ let updateMobileControlsUI = () => {};
                 LOTTERY_STALL: '🎟️ Vé số',
                 FISHING_SPOT: '🎣 Câu cá',
                 BIKE_RACE: '🏁 Đua xe',
+                CARO_GAME: '♟️ Cờ Ca-rô',
+                ROAST_GAME: '🔥 Rang CF',
+                BOAT_RACE: '🚣 Chèo ghe',
+                DARTS_GAME: '🎯 Phi tiêu',
                 FESTIVAL: '🎉 Lễ hội',
                 FESTIVAL_STALL: '☕ Quầy hội',
                 WEDDING: '💍 Cử hành'

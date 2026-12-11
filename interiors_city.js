@@ -1327,6 +1327,13 @@
                     hintX: 218, hintY: 102, hint: '🌿 Tủ thuốc [E]',
                     label: '🌿 Tủ Thảo Mộc 36 Ngăn · Nhấn [E] ngửi hương quế hồi cam thảo',
                     action: () => { GameAudio?.playClick(); showToast('🌿 Mùi cam thảo, hoa cúc, tim sen phảng phất giúp tinh thần thư thái hẳn!', 220); }
+                },
+                {
+                    id: 'tea_caro_table', type: 'SHOP_PROP', x: 1030, y: 484, radius: 108,
+                    clickRect: { x: 936, y: 420, w: 190, h: 128 },
+                    hintX: 1030, hintY: 406, hint: '♟️ Cờ Ca-rô [E]',
+                    label: '♟️ Bàn Cờ Ca-rô Trà Đá (Đấu với Bác Năm / Chú Tư / Ông Bảy) · Nhấn [E] hoặc Click!',
+                    action: () => window.GameMinigames?.startCaroGame?.()
                 }
             ];
         }
